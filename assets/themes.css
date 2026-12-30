@@ -1,0 +1,114 @@
+/* IKSY Digital — Dynamic Festival & Occasion Theme Engine Styles */
+
+/* Scroll progress ribbon (theme-colored) */
+.theme-scroll-bar{position:fixed;top:0;left:0;height:3px;width:0;z-index:460;background:linear-gradient(90deg,var(--gold),var(--sand),var(--forest));pointer-events:none;transition:width .08s linear;box-shadow:0 0 8px rgba(216,185,138,.45)}
+
+/* Special occasion top announcement banner */
+.theme-banner{position:fixed;top:0;left:0;right:0;z-index:120;min-height:38px;padding:.45rem 2.6rem .45rem 1rem;display:flex;align-items:center;justify-content:center;gap:.65rem;flex-wrap:wrap;background:var(--theme-banner-bg,linear-gradient(90deg,var(--darkest),var(--forest),var(--darkest)));color:var(--theme-banner-ink,#FCF9F2);border-bottom:1px solid rgba(255,255,255,.16);font:500 .8rem var(--sans);text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.14)}
+.theme-banner strong{color:var(--sand);font-weight:700;letter-spacing:.04em}
+.theme-banner a{display:inline-flex;align-items:center;gap:.25rem;padding:.2rem .72rem;border-radius:30px;background:var(--sand);color:var(--darkest);font:600 .74rem var(--sans);text-decoration:none;transition:transform .2s,opacity .2s}
+.theme-banner a:hover{transform:translateY(-1px);opacity:.92}
+.theme-banner-close{position:absolute;right:.65rem;top:50%;transform:translateY(-50%);background:none;border:0;color:inherit;opacity:.75;font-size:1.15rem;cursor:pointer;line-height:1;padding:.25rem .4rem}
+.theme-banner-close:hover{opacity:1}
+
+body.has-theme-banner header.site{top:var(--theme-banner-h,38px)}
+body.has-theme-banner .hero,body.has-theme-banner .page-hero{padding-top:calc(120px + var(--theme-banner-h,38px))}
+body.has-theme-banner .theme-scroll-bar{top:var(--theme-banner-h,38px)}
+
+/* Theme active hero transformations (background image + looping video + gradient overlay) */
+body.theme-custom .hero{background:var(--theme-hero-grad,none)}
+body.theme-dark-hero .hero h1{color:var(--theme-hero-ink,#FCF9F2);text-shadow:0 4px 26px rgba(0,0,0,.3)}
+body.theme-dark-hero .hero .lead{color:rgba(252,249,242,.88)}
+body.theme-dark-hero .hero .team{color:var(--sand)}
+body.theme-dark-hero .hero .btn-secondary{color:var(--ivory);border-color:var(--sand)}
+body.theme-dark-hero .hero .btn-secondary:hover{background:var(--sand);color:var(--darkest)}
+body.theme-dark-hero .hero .btn-primary{background:var(--sand);border-color:var(--sand);color:var(--darkest)}
+body.theme-dark-hero .hero .btn-primary:hover{background:var(--light-sand)}
+body.theme-dark-hero .hero .hero-logo{background:rgba(252,249,242,.92);padding:12px 18px;border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.28)}
+body.theme-dark-hero .hero .chips li{background:rgba(8,14,22,.52);border-color:rgba(255,255,255,.28);color:#FCF9F2;backdrop-filter:blur(6px)}
+body.theme-dark-hero .hero .chips .ico{color:var(--sand)}
+
+/* Media layer inside hero (occasion photo + optional looping video) */
+.theme-hero-media{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.theme-hero-media img,
+.theme-hero-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.theme-hero-media .theme-media-scrim{position:absolute;inset:0;background:var(--theme-scrim,linear-gradient(180deg,rgba(8,27,24,.32),rgba(8,27,24,.45)))}
+/* Subtle Ken Burns ambient drift for hero images */
+.theme-hero-media img.ken-burns{animation:iksyKenBurns 24s ease-in-out infinite alternate}
+@keyframes iksyKenBurns{from{transform:scale(1)}to{transform:scale(1.07) translateY(-1%)}}
+
+/* Occasion badge inside hero center */
+.theme-hero-badge{display:inline-flex;align-items:center;gap:.45rem;margin:0 auto 1rem;padding:.4rem 1rem;border-radius:40px;background:rgba(252,249,242,.9);color:var(--forest);border:1px solid var(--sand);font:600 .76rem var(--sans);letter-spacing:.12em;text-transform:uppercase;box-shadow:0 8px 22px rgba(0,0,0,.1);animation:rise .8s var(--ease) both}
+body.theme-dark-hero .theme-hero-badge{background:rgba(255,255,255,.14);color:var(--sand);border-color:rgba(255,255,255,.32);backdrop-filter:blur(6px)}
+
+/* Decorative SVG illustrations layered behind content */
+.theme-decor{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.theme-decor svg{position:absolute;display:block;pointer-events:none}
+.theme-decor .dec-top{top:0;left:0;width:100%;height:auto;max-height:130px;opacity:.9}
+.theme-decor .dec-tl{top:60px;left:-20px;width:240px;opacity:.55}
+.theme-decor .dec-br{bottom:-10px;right:-20px;width:260px;opacity:.5}
+.theme-decor .dec-center{top:50%;left:50%;width:min(680px,92vw);transform:translate(-50%,-50%);opacity:.14}
+.theme-decor .dec-spin{animation:iksySlowSpin 60s linear infinite}
+.theme-decor .dec-sway{transform-origin:top center;animation:iksySway 5s ease-in-out infinite alternate}
+@keyframes iksySlowSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@keyframes iksySway{from{transform:rotate(-1.8deg)}to{transform:rotate(1.8deg)}}
+
+/* Animated floating occasion particles */
+.theme-float-layer{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.tf-part{position:absolute;top:-40px;will-change:transform,opacity;user-select:none;opacity:0;animation:iksyFall var(--dur,12s) linear var(--del,0s) infinite}
+.tf-part.glow-orb{border-radius:50%;filter:blur(1px);box-shadow:0 0 14px 4px currentColor}
+.tf-part.rise-up{top:auto;bottom:-40px;animation-name:iksyFloatUp}
+@keyframes iksyFall{
+  0%{transform:translate3d(0,-5vh,0) rotate(0deg);opacity:0}
+  10%{opacity:var(--op,.8)}
+  50%{transform:translate3d(var(--drift,32px),52vh,0) rotate(180deg)}
+  90%{opacity:var(--op,.8)}
+  100%{transform:translate3d(calc(var(--drift,32px) * -0.5),108vh,0) rotate(360deg);opacity:0}
+}
+@keyframes iksyFloatUp{
+  0%{transform:translate3d(0,5vh,0) scale(.8);opacity:0}
+  15%{opacity:var(--op,.85)}
+  60%{transform:translate3d(var(--drift,26px),-55vh,0) scale(1.05)}
+  90%{opacity:var(--op,.65)}
+  100%{transform:translate3d(calc(var(--drift,26px) * -0.6),-108vh,0) scale(.9);opacity:0}
+}
+
+/* Occasion typography override */
+body.theme-custom h1,
+body.theme-custom h2,
+body.theme-custom h3{font-family:var(--theme-font,var(--serif))}
+
+/* Theme accent strip inside page-hero on sub-pages */
+body.theme-custom .page-hero{background:var(--theme-page-grad,linear-gradient(145deg,#FAF7F0,#F2E5CF))}
+body.theme-custom.theme-dark-page .page-hero h1{color:var(--ivory)}
+body.theme-custom.theme-dark-page .page-hero p{color:rgba(252,249,242,.82)}
+body.theme-custom.theme-dark-page .breadcrumb,
+body.theme-custom.theme-dark-page .breadcrumb a{color:var(--sand)}
+
+/* Scroll-triggered reveal animation variants */
+.js body[data-scroll-fx="glow"] .reveal{opacity:0;transform:translateY(22px) scale(.98);filter:brightness(1.12)}
+.js body[data-scroll-fx="glow"] .reveal.show{opacity:1;transform:none;filter:none;transition:opacity .85s var(--ease),transform .85s var(--ease),filter .9s var(--ease)}
+
+.js body[data-scroll-fx="zoom"] .reveal{opacity:0;transform:scale(.92)}
+.js body[data-scroll-fx="zoom"] .reveal.show{opacity:1;transform:none;transition:opacity .75s var(--ease),transform .85s var(--ease)}
+
+.js body[data-scroll-fx="tilt"] .reveal{opacity:0;transform:translateY(28px) rotate(-1.4deg)}
+.js body[data-scroll-fx="tilt"] .reveal.show{opacity:1;transform:none;transition:opacity .8s var(--ease),transform .85s var(--ease)}
+
+.js body[data-scroll-fx="slide"] .reveal{opacity:0;transform:translateX(-28px)}
+.js body[data-scroll-fx="slide"] .reveal.show{opacity:1;transform:none;transition:opacity .75s var(--ease),transform .85s var(--ease)}
+
+/* Tricolor thin top decorative accent for Independence Day style themes */
+body.theme-accent-bar::before{content:'';position:fixed;top:0;left:0;right:0;height:4px;z-index:470;background:var(--theme-accent-bar);pointer-events:none}
+body.theme-accent-bar.has-theme-banner .theme-banner{top:4px}
+body.theme-accent-bar.has-theme-banner header.site{top:calc(var(--theme-banner-h,38px) + 4px)}
+body.theme-accent-bar:not(.has-theme-banner) header.site{top:4px}
+
+@media(max-width:760px){
+ .theme-banner{font-size:.73rem;padding:.4rem 2.2rem .4rem .7rem}
+ .theme-decor .dec-tl,.theme-decor .dec-br{width:140px;opacity:.35}
+}
+@media(prefers-reduced-motion:reduce){
+ .theme-float-layer,.theme-scroll-bar{display:none!important}
+ .theme-hero-media img.ken-burns,.theme-decor .dec-spin,.theme-decor .dec-sway{animation:none!important}
+}
