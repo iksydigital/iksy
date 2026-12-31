@@ -293,6 +293,12 @@ body{background:#F6F2EA}
 .about,.process{background:rgba(247,241,229,.72)}
 .studio{background:linear-gradient(130deg,#081B18,#10352F,#081B18,#0D2B27);background-size:300% 300%;animation:flowbg 18s ease infinite}
 .final{background:linear-gradient(130deg,#123A34,#0D2B27,#1B5146,#0D2B27);background-size:300% 300%;animation:flowbg 16s ease infinite}
+.final.final-cream{background:#f2ebdd;animation:none;color:var(--ink);border-top:1px solid var(--line)}
+.final.final-cream .slogan{color:var(--gold-text)}
+.final.final-cream h2{color:var(--forest)}
+.final.final-cream p{color:var(--muted)}
+.final.final-cream .btn-gold{background:var(--forest);border-color:var(--forest);color:var(--ivory)}
+.final.final-cream .btn-gold:hover{background:var(--dark);border-color:var(--dark)}
 @keyframes flowbg{50%{background-position:100% 100%}}
 /* hero */
 .hero{min-height:100svh;padding:104px 0 60px;background:none;text-align:center}
