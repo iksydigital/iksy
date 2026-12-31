@@ -22,8 +22,17 @@
     if ((Number(saved.version) || 1) < 6 && (!settings.email || settings.email === 'sapnavishwakarma022@gmail.com')) {
       settings.email = def.settings.email;
     }
+    if ((Number(saved.version) || 1) < 7) {
+      if (!settings.phone || String(settings.phone).indexOf('98200') !== -1) {
+        settings.phone = def.settings.phone;
+        settings.phoneRaw = def.settings.phoneRaw;
+      }
+      if (!settings.city || /^Jaipur,\s*Rajasthan/i.test(String(settings.city).trim())) {
+        settings.city = def.settings.city;
+      }
+    }
     var out = {
-      version: def.version || 6,
+      version: def.version || 7,
       adminAccounts: Array.isArray(saved.adminAccounts) ? saved.adminAccounts : [],
       activeThemeId: typeof saved.activeThemeId === 'string' ? saved.activeThemeId : (def.activeThemeId || 'default'),
       autoThemeByDate: typeof saved.autoThemeByDate === 'boolean' ? saved.autoThemeByDate : false,

@@ -542,7 +542,7 @@
   /* === Dynamic Settings Sync (Contact & Footer) === */
   function renderContactSettings(data) {
     var st = data.settings || {};
-    var phone = st.phone || '+91 98200 45890';
+    var phone = st.phone || '+91 90793 69668';
     var phoneRaw = st.phoneRaw || phone.replace(/[^\d+]/g, '');
     var wa = String(st.whatsapp || '917877388678').replace(/\D/g, '');
     if (wa.length === 10) wa = '91' + wa;
@@ -558,7 +558,7 @@
         '<li><a href="mailto:' + esc(email) + '"><small>Email</small>' + esc(email) + '</a></li>' +
         '<li><a href="https://www.instagram.com/' + esc(ig) + '/" target="_blank" rel="noopener noreferrer"><small>Instagram</small>@' + esc(ig) + '</a></li>';
     }
-    var city = st.city || 'Jaipur, Rajasthan, India';
+    var city = st.city || '45 Ganga Colony, Near Sadhna Nursing Home, Khatipura Road, Jaipur 302012';
     var mapUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(city);
     var ICON_PIN = '<span class="f-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg></span>';
     var ICON_PHONE = '<span class="f-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.12.96.36 1.9.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0122 16.92z"/></svg></span>';

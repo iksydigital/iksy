@@ -1,6 +1,6 @@
 /* IKSY Digital — Default seed data (replace via Admin Panel → Export store-data.js) */
 window.IKSY_DEFAULT_DATA = {
-  version: 6,
+  version: 7,
   adminAccounts: [],
   activeThemeId: 'default',
   autoThemeByDate: false,
@@ -219,13 +219,13 @@ window.IKSY_DEFAULT_DATA = {
   settings: {
     brandName: 'IKSY Digital',
     slogan: 'बढ़ेगा BRAND, बढ़ेगा BUSINESS',
-    phone: '+91 98200 45890',
-    phoneRaw: '+919820045890',
+    phone: '+91 90793 69668',
+    phoneRaw: '+919079369668',
     whatsapp: '917877388678',
     whatsappDisplay: '+91 78773 88678',
     email: 'iksydigital@gmail.com',
     instagram: 'iksydigital',
-    city: 'Jaipur, Rajasthan'
+    city: '45 Ganga Colony, Near Sadhna Nursing Home, Khatipura Road, Jaipur 302012'
   },
   services: [
     {

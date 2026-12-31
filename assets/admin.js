@@ -302,7 +302,7 @@
           '<div class="sub-list">' +
             '<div class="sub-row"><div><strong>WhatsApp Floating Button</strong><small>wa.me/' + esc(st.whatsapp || '917877388678') + '</small></div><span class="badge badge-published">Active</span></div>' +
             '<div class="sub-row"><div><strong>Instagram Floating Button</strong><small>@' + esc(st.instagram || 'iksydigital') + '</small></div><span class="badge badge-published">Active</span></div>' +
-            '<div class="sub-row"><div><strong>Footer Address &amp; Map</strong><small>' + esc(st.city || 'Jaipur, Rajasthan') + '</small></div><span class="badge badge-published">Active</span></div>' +
+            '<div class="sub-row"><div><strong>Footer Address &amp; Map</strong><small>' + esc(st.city || '45 Ganga Colony, Near Sadhna Nursing Home, Khatipura Road, Jaipur 302012') + '</small></div><span class="badge badge-published">Active</span></div>' +
             '<div class="sub-row"><div><strong>Active Pages</strong><small>index, about, testimonials, blogs, admin</small></div><span class="badge badge-feat">5 Pages</span></div>' +
           '</div>' +
         '</div>' +
