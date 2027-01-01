@@ -1,0 +1,134 @@
+[
+  {
+    "id": "s-1",
+    "order": 1,
+    "cat": "social",
+    "icon": "i-social",
+    "title": "Social Media Marketing",
+    "subtitle": "Consistent visibility, stronger engagement, and steady audience growth across social platforms.",
+    "imageUrl": "assets/services/social-media-marketing.jpg",
+    "ctaText": "Enquire About Social Media →",
+    "serviceOption": "Social Media Management",
+    "status": "published",
+    "items": [
+      "Instagram & Facebook account management",
+      "Profile bio & highlights optimization",
+      "Monthly content calendar planning",
+      "Captions, hooks & hashtag research",
+      "Stories & interactive poll planning",
+      "Comment & DM community engagement",
+      "Audience growth & reach optimization",
+      "Monthly social performance reports"
+    ]
+  },
+  {
+    "id": "s-2",
+    "order": 2,
+    "cat": "content",
+    "icon": "i-video",
+    "title": "Content Creation",
+    "subtitle": "Scroll-stopping visuals, reels, and storytelling crafted to make people remember your brand.",
+    "imageUrl": "assets/services/content-creation.jpg",
+    "ctaText": "Enquire About Content →",
+    "serviceOption": "Video & Content Creation",
+    "status": "published",
+    "items": [
+      "Instagram Reels & short-form videos",
+      "Promotional & product showcase videos",
+      "Video editing, captions & motion graphics",
+      "Feed posts, carousels & offer creatives",
+      "Food, product & brand shoot direction",
+      "Festive & seasonal campaign graphics",
+      "Scriptwriting & visual storytelling",
+      "Content repurposing across platforms"
+    ]
+  },
+  {
+    "id": "s-3",
+    "order": 3,
+    "cat": "seo",
+    "icon": "i-seo",
+    "title": "Search Engine Optimization",
+    "subtitle": "Help ready-to-buy customers find your business first on Google Search and Google Maps.",
+    "imageUrl": "assets/services/seo.jpg",
+    "ctaText": "Enquire About SEO →",
+    "serviceOption": "SEO & Google Visibility",
+    "status": "published",
+    "items": [
+      "In-depth keyword research & intent mapping",
+      "On-page SEO (titles, meta tags, headings)",
+      "Technical SEO & site speed checks",
+      "Google Business Profile setup & optimization",
+      "Local SEO & Google Maps visibility",
+      "SEO-friendly blog & service page writing",
+      "Internal linking & image alt optimization",
+      "Monthly Google ranking & traffic reports"
+    ]
+  },
+  {
+    "id": "s-4",
+    "order": 4,
+    "cat": "ads",
+    "icon": "i-ads",
+    "title": "Paid Advertising",
+    "subtitle": "Targeted ad campaigns built to drive qualified enquiries, calls, footfall, and sales.",
+    "imageUrl": "assets/services/paid-advertising.jpg",
+    "ctaText": "Enquire About Paid Ads →",
+    "serviceOption": "Digital Advertising",
+    "status": "published",
+    "items": [
+      "Meta Ads (Instagram & Facebook campaigns)",
+      "Google Search, Display & local ads",
+      "YouTube video ad campaigns",
+      "Lead generation & WhatsApp ad funnels",
+      "Audience targeting & retargeting ads",
+      "Ad creative & copy A/B testing",
+      "Campaign budget & bid management",
+      "Clear ROI & lead performance reporting"
+    ]
+  },
+  {
+    "id": "s-5",
+    "order": 5,
+    "cat": "branding",
+    "icon": "i-brand",
+    "title": "Branding & Strategy",
+    "subtitle": "A cohesive visual identity paired with a clear digital growth roadmap tailored to your market.",
+    "imageUrl": "assets/services/branding-strategy.jpg",
+    "ctaText": "Enquire About Branding →",
+    "serviceOption": "Branding & Graphic Design",
+    "status": "published",
+    "items": [
+      "Logo design & complete brand identity",
+      "Brand color palette & typography system",
+      "Brand guidelines & usage rules",
+      "Brand positioning & messaging strategy",
+      "Visiting cards, brochures & print materials",
+      "Market & competitor research audits",
+      "90-day digital marketing growth roadmap",
+      "Campaign & launch strategy reviews"
+    ]
+  },
+  {
+    "id": "s-6",
+    "order": 6,
+    "cat": "web",
+    "icon": "i-web",
+    "title": "Website Design & Development",
+    "subtitle": "Fast, mobile-friendly websites designed to showcase your brand and turn visitors into enquiries.",
+    "imageUrl": "assets/services/website-development.jpg",
+    "ctaText": "Enquire About Websites →",
+    "serviceOption": "Website Design & Development",
+    "status": "published",
+    "items": [
+      "Custom business & portfolio websites",
+      "High-converting ad landing pages",
+      "Mobile-first responsive UI/UX design",
+      "Website redesign & speed optimization",
+      "Product showcase & e-commerce setup",
+      "WhatsApp & enquiry form integrations",
+      "Basic on-page SEO & analytics setup",
+      "Ongoing updates & website maintenance"
+    ]
+  }
+]

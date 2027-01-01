@@ -1,0 +1,44 @@
+[
+  {
+    "id": "t-1",
+    "name": "Rohit Sharma",
+    "role": "Owner, Chaat Bagaan",
+    "company": "Chaat Bagaan",
+    "service": "Social Media & Reels",
+    "rating": 5,
+    "quote": "IKSY Digital gave our restaurant a completely fresh identity on Instagram. Their reels and food creatives look appetizing, stay consistent with our brand, and bring real walk-in enquiries every week.",
+    "photoUrl": "",
+    "featured": true,
+    "status": "published",
+    "order": 1,
+    "date": "2026-10-14"
+  },
+  {
+    "id": "t-2",
+    "name": "Kamal Khandelwal",
+    "role": "Founder, K.K. Infotech",
+    "company": "K.K. Infotech",
+    "service": "Video & Festive Campaigns",
+    "rating": 5,
+    "quote": "From laptop product videos to festive campaign posts, the team understands retail marketing inside out. Everything is delivered on time and explained in simple, clear language.",
+    "photoUrl": "",
+    "featured": true,
+    "status": "published",
+    "order": 2,
+    "date": "2026-11-02"
+  },
+  {
+    "id": "t-3",
+    "name": "Ananya Verma",
+    "role": "Director, Jaipur Loom Studio",
+    "company": "Jaipur Loom Studio",
+    "service": "Branding & Website",
+    "rating": 5,
+    "quote": "They redesigned our entire look—logo, packaging tone, and website—so our boutique finally looks online the way it feels in person. Our Google inquiries doubled within three months.",
+    "photoUrl": "",
+    "featured": false,
+    "status": "published",
+    "order": 3,
+    "date": "2026-11-28"
+  }
+]

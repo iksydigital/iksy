@@ -36,6 +36,12 @@
    <img data-logo src="assets/logo.png" alt="IKSY Digital" width="900" height="602">
   </div>
 
+  <div id="server-offline-auth" hidden style="margin-bottom:1rem;padding:.75rem .9rem;border-radius:8px;background:#FBE9E7;border:1px solid #E4ACA5;color:#8A1F15;font-size:.8rem;line-height:1.45">
+   <strong>JSON Server Not Connected.</strong><br>
+   To save themes &amp; edits to <code>data/*.json</code>, double-click <strong>Start-IKSY-Server.bat</strong> and open:
+   <div style="margin-top:.45rem"><a class="btn btn-xs btn-primary" href="http://localhost:8080/admin.html" style="background:var(--forest);color:var(--ivory)">http://localhost:8080/admin.html →</a></div>
+  </div>
+
   <!-- First-Time Setup Form (shown when no admin account exists yet) -->
   <div id="admin-setup-wrap" hidden>
    <span class="eyebrow">First-Time Setup</span>
@@ -141,6 +147,11 @@
    </div>
   </header>
 
+  <div id="global-offline-bar" hidden style="margin:1rem clamp(1rem,3vw,2rem) 0;padding:.8rem 1.1rem;border-radius:10px;background:#FBE9E7;border:1px solid #E4ACA5;color:#8A1F15;font-size:.84rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem">
+   <span><strong>⚠ JSON Server is not running:</strong> Changes cannot update <code>data/*.json</code> or the main website. Double-click <strong>Start-IKSY-Server.bat</strong> first, then open <code>http://localhost:8080/admin.html</code>.</span>
+   <a class="btn btn-xs btn-primary" href="http://localhost:8080/admin.html" style="background:var(--forest);color:var(--ivory)">Open localhost:8080 →</a>
+  </div>
+
   <main class="content" id="view-root"></main>
  </div>
 </div>
@@ -161,6 +172,7 @@
 <script src="assets/brand.js"></script>
 <script src="assets/store-data.js"></script>
 <script src="assets/store.js"></script>
+<script src="assets/media-db.js"></script>
 <script src="assets/admin.js"></script>
 <script src="assets/floating.js"></script>
 </body>

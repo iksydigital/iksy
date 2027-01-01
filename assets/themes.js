@@ -190,7 +190,10 @@
     upd();
   }
 
+  var applyGen = 0;
+
   function applyTheme(t) {
+    var gen = ++applyGen;
     clearLayers();
     if (!t || t.id === 'default') {
       ensureFont('cormorant');
@@ -204,7 +207,7 @@
     var colors = t.colors || {};
     if (colors.primary) rootStyle.setProperty('--forest', colors.primary);
     if (colors.dark) rootStyle.setProperty('--dark', colors.dark);
-    if (colors.accent) rootStyle.setProperty('--gold', colors.accent);
+    if (colors.gold || colors.accent) rootStyle.setProperty('--gold', colors.gold || colors.accent);
     if (colors.sand) rootStyle.setProperty('--sand', colors.sand);
     if (colors.cream) rootStyle.setProperty('--cream', colors.cream);
     if (t.heroGradient) rootStyle.setProperty('--theme-hero-grad', t.heroGradient);
@@ -258,30 +261,29 @@
     /* Hero section visual transformation (image, video, SVG illustration, occasion badge) */
     var hero = document.querySelector('.hero');
     if (hero) {
-      var imgUrl = t.heroImageUrl ? (S && S.safeUrl ? S.safeUrl(t.heroImageUrl) : t.heroImageUrl) : '';
-      var vidUrl = t.videoUrl ? (S && S.safeUrl ? S.safeUrl(t.videoUrl) : t.videoUrl) : '';
-      if (imgUrl || vidUrl) {
+      var rawImg = t.heroImageUrl ? (S && S.safeUrl ? S.safeUrl(t.heroImageUrl) : t.heroImageUrl) : '';
+      var rawVid = t.videoUrl ? (S && S.safeUrl ? S.safeUrl(t.videoUrl) : t.videoUrl) : '';
+      var M = w.IKSY_MEDIA;
+      if (rawImg || rawVid) {
         var media = document.createElement('div');
         media.id = 'iksy-hero-media';
         media.className = 'theme-hero-media';
         var op = Math.max(0.15, Math.min(1, Number(t.mediaOpacity == null ? 0.85 : t.mediaOpacity)));
-        if (vidUrl) {
-          var v = document.createElement('video');
-          v.src = vidUrl;
-          v.autoplay = true;
-          v.muted = true;
-          v.loop = true;
-          v.playsInline = true;
-          if (imgUrl) v.poster = imgUrl;
-          v.style.opacity = String(op);
-          media.appendChild(v);
-        } else if (imgUrl) {
-          var im = document.createElement('img');
-          im.src = imgUrl;
-          im.alt = '';
-          im.className = 'ken-burns';
-          im.style.opacity = String(op);
-          media.appendChild(im);
+        var vEl = null, imEl = null;
+        if (rawVid) {
+          vEl = document.createElement('video');
+          vEl.autoplay = true;
+          vEl.muted = true;
+          vEl.loop = true;
+          vEl.playsInline = true;
+          vEl.style.opacity = String(op);
+          media.appendChild(vEl);
+        } else if (rawImg) {
+          imEl = document.createElement('img');
+          imEl.alt = '';
+          imEl.className = 'ken-burns';
+          imEl.style.opacity = String(op);
+          media.appendChild(imEl);
         }
         var scrim = document.createElement('div');
         scrim.className = 'theme-media-scrim';
@@ -289,6 +291,29 @@
         rootStyle.setProperty('--theme-scrim', 'linear-gradient(180deg,' + scrimCol + ',' + scrimCol + ')');
         media.appendChild(scrim);
         hero.insertBefore(media, hero.firstChild);
+
+        var resolve = function (ref) {
+          return M && M.isIdb(ref) ? M.resolveUrl(ref) : Promise.resolve(ref);
+        };
+        if (vEl) {
+          resolve(rawVid).then(function (u) {
+            if (gen !== applyGen || !u) return;
+            vEl.src = u;
+            var playP = vEl.play();
+            if (playP && typeof playP.catch === 'function') playP.catch(function () {});
+          });
+          if (rawImg) {
+            resolve(rawImg).then(function (u) {
+              if (gen !== applyGen || !u) return;
+              vEl.poster = u;
+            });
+          }
+        } else if (imEl) {
+          resolve(rawImg).then(function (u) {
+            if (gen !== applyGen || !u) return;
+            imEl.src = u;
+          });
+        }
       }
 
       if (t.decorSvg && t.decorSvg !== 'none' && DECOR_SVGS[t.decorSvg]) {
@@ -343,8 +368,6 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
 
+  w.addEventListener('iksy:json-loaded', run);
   w.addEventListener('iksy:store-updated', run);
-  w.addEventListener('storage', function (e) {
-    if (w.IKSY_STORE && e.key === w.IKSY_STORE.KEY) run();
-  });
 })(window);

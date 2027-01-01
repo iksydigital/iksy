@@ -1183,7 +1183,21 @@
             '</tr>';
           }).join('') +
         '</tbody></table>' : '<div class="empty">No enquiries match this filter.</div>') +
-      '</div></div>';
+      '</div></div>' +
+
+      '<div class="panel" style="margin-top:1.35rem">' +
+        '<div class="panel-head">' +
+          '<div><h3>notes.txt — Contact Us Form Data</h3><p class="row-sub">Every submission from Contact Us is appended directly into <code>notes.txt</code> in your project folder.</p></div>' +
+          '<div style="display:flex;gap:.45rem;flex-wrap:wrap">' +
+            '<button type="button" class="btn btn-sm btn-ghost" id="notes-refresh-btn">Refresh</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost" id="notes-copy-btn">Copy Text</button>' +
+            '<button type="button" class="btn btn-sm btn-gold" id="notes-dl-btn">Download notes.txt</button>' +
+            '<button type="button" class="btn btn-sm btn-primary" id="notes-save-btn">Save to notes.txt</button>' +
+          '</div>' +
+        '</div>' +
+        '<textarea id="notes-txt-view" rows="12" style="font-family:Consolas,Menlo,monospace;font-size:.83rem;line-height:1.55;background:#FFFDF8;white-space:pre;overflow-x:auto" placeholder="Loading notes.txt…"></textarea>' +
+        '<div class="status" id="notes-status" style="margin-top:.55rem"></div>' +
+      '</div>';
 
     $('#e-search').addEventListener('input', function () { var pos = this.selectionStart; state.eSearch = this.value; renderEnquiries(root, S.load()); var el = $('#e-search'); el.focus(); el.setSelectionRange(pos, pos); });
     $('#e-source').addEventListener('change', function () { state.eSource = this.value; renderEnquiries(root, S.load()); });
@@ -1206,6 +1220,50 @@
         S.save(d);
         toast('Enquiry deleted.');
         render();
+      });
+    });
+
+    /* Load & manage notes.txt right inside the Admin Panel */
+    var notesArea = $('#notes-txt-view', root);
+    var notesStatus = $('#notes-status', root);
+    function loadNotesContent(showToast) {
+      if (!notesArea || !S.fetchNotes) return;
+      notesStatus.className = 'status';
+      notesStatus.textContent = '';
+      S.fetchNotes().then(function (txt) {
+        notesArea.value = txt;
+        if (showToast) toast('Loaded latest notes.txt ✓');
+      }).catch(function () {
+        notesArea.value = '';
+        notesArea.placeholder = 'Could not read notes.txt directly. Start Start-IKSY-Server.bat and open http://localhost:8080/admin.html.';
+        notesStatus.className = 'status bad';
+        notesStatus.textContent = 'Start Start-IKSY-Server.bat to view and save notes.txt live.';
+      });
+    }
+    loadNotesContent(false);
+    $('#notes-refresh-btn', root).addEventListener('click', function () { loadNotesContent(true); });
+    $('#notes-copy-btn', root).addEventListener('click', function () {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(notesArea.value || '').then(function () { toast('Copied notes.txt!'); }).catch(function () { toast('Could not copy.', 'bad'); });
+      } else {
+        notesArea.select(); document.execCommand('copy'); toast('Copied notes.txt!');
+      }
+    });
+    $('#notes-dl-btn', root).addEventListener('click', function () {
+      S.downloadFile('notes.txt', notesArea.value || '', 'text/plain;charset=utf-8');
+      toast('Downloaded notes.txt!');
+    });
+    $('#notes-save-btn', root).addEventListener('click', function () {
+      if (!S.isServerConnected || !S.isServerConnected()) {
+        toast('Start Start-IKSY-Server.bat first to save changes directly to notes.txt.', 'bad');
+        return;
+      }
+      S.saveNotes(notesArea.value).then(function () {
+        notesStatus.className = 'status ok';
+        notesStatus.textContent = 'Saved directly to notes.txt.';
+      }).catch(function () {
+        notesStatus.className = 'status bad';
+        notesStatus.textContent = 'Failed to save notes.txt.';
       });
     });
   }
@@ -1267,7 +1325,14 @@
     }) : null;
     var liveTheme = scheduledTheme || themes.find(function (t) { return t.id === activeId; }) || themes[0] || { name: 'IKSY Classic', emoji: '✦', id: 'default' };
 
+    var offlineNotice = (S.isServerConnected && S.isServerConnected()) ? '' :
+      '<div class="panel" style="border-color:#E4ACA5;background:#FBE9E7;color:#8A1F15;margin-bottom:1.15rem">' +
+        '<strong>⚠ Changes are NOT being saved to <code>data/themes.json</code> yet!</strong> ' +
+        'Double-click <strong>Start-IKSY-Server.bat</strong> in your project folder, keep it open, and open <code>http://localhost:8080/admin.html</code> so activated themes immediately update the main website.' +
+      '</div>';
+
     root.innerHTML =
+      offlineNotice +
       '<div class="theme-live-banner">' +
         '<div>' +
           '<small>Currently Live on Website' + (scheduledTheme ? ' (Auto-Scheduled)' : '') + '</small>' +
@@ -1290,11 +1355,17 @@
         var isLive = liveTheme.id === t.id;
         var bg = t.heroGradient || ('linear-gradient(135deg,' + (c.primary || '#123A34') + ',' + (c.dark || '#0D2B27') + ')');
         var img = S.safeUrl(t.heroImageUrl || '');
+        var isIdbImg = !!(window.IKSY_MEDIA && window.IKSY_MEDIA.isIdb(img));
+        var imgTag = img
+          ? (isIdbImg
+              ? '<img data-idb-src="' + esc(img) + '" alt="' + esc(t.name) + '">'
+              : '<img src="' + esc(img) + '" alt="' + esc(t.name) + '">')
+          : '';
         var scheduleTxt = (t.startDate || t.endDate) ? (S.fmtDate(t.startDate || '—') + ' → ' + S.fmtDate(t.endDate || '—')) : 'Manual activation';
         return (
           '<article class="theme-card' + (isLive ? ' is-active' : '') + '">' +
             '<div class="theme-prev' + (t.darkHero ? '' : ' light') + '" style="background:' + esc(bg) + '">' +
-              (img ? '<img src="' + esc(img) + '" alt="' + esc(t.name) + '">' : '') +
+              imgTag +
               '<span class="theme-prev-pill' + (isLive ? ' live' : '') + '">' + (isLive ? '● Live' : esc(t.occasion || 'Theme')) + '</span>' +
               '<div class="theme-prev-title">' + esc((t.emoji || '') + ' ' + t.name) + '</div>' +
             '</div>' +
@@ -1309,7 +1380,8 @@
               '<div class="theme-meta">' +
                 '<strong>' + esc(scheduleTxt) + '</strong><br>' +
                 'Float: ' + esc(t.particles || 'none') + ' · Decor: ' + esc(t.decorSvg || 'none') + ' · Scroll: ' + esc(t.scrollEffect || 'rise') +
-                (t.videoUrl ? ' · Video BG ✓' : '') +
+                (isIdbImg ? ' · Local Image ✓' : '') +
+                (t.videoUrl ? (window.IKSY_MEDIA && window.IKSY_MEDIA.isIdb(t.videoUrl) ? ' · Local Video ✓' : ' · Video BG ✓') : '') +
               '</div>' +
               '<div class="theme-acts">' +
                 (activeId === t.id && !scheduledTheme
@@ -1323,6 +1395,14 @@
           '</article>'
         );
       }).join('') + '</div>';
+
+    if (window.IKSY_MEDIA) {
+      $$('img[data-idb-src]', root).forEach(function (im) {
+        window.IKSY_MEDIA.resolveUrl(im.dataset.idbSrc).then(function (u) {
+          if (u) im.src = u;
+        });
+      });
+    }
 
     var resetBtn = $('#th-reset-classic', root);
     if (resetBtn) resetBtn.addEventListener('click', function () {
@@ -1348,7 +1428,11 @@
         d.autoThemeByDate = false;
         S.save(d);
         var chosen = d.themes.find(function (x) { return x.id === b.dataset.thUse; });
-        toast('Activated "' + (chosen ? chosen.name : 'Theme') + '"! Open/refresh website to see it.');
+        if (S.isServerConnected && S.isServerConnected()) {
+          toast('Activating "' + (chosen ? chosen.name : 'Theme') + '"…');
+        } else {
+          toast('Server NOT running! Double-click Start-IKSY-Server.bat and open http://localhost:8080/admin.html to update the live website.', 'bad');
+        }
         render();
       });
     });
@@ -1374,7 +1458,16 @@
       b.addEventListener('click', function () {
         if (!confirm('Delete this custom theme permanently?')) return;
         var d = S.load();
+        var victim = d.themes.find(function (x) { return x.id === b.dataset.thDel; });
         d.themes = d.themes.filter(function (x) { return x.id !== b.dataset.thDel; });
+        if (victim && window.IKSY_MEDIA) {
+          if (window.IKSY_MEDIA.isIdb(victim.heroImageUrl) && !d.themes.some(function (x) { return x.heroImageUrl === victim.heroImageUrl; })) {
+            window.IKSY_MEDIA.remove(victim.heroImageUrl);
+          }
+          if (window.IKSY_MEDIA.isIdb(victim.videoUrl) && !d.themes.some(function (x) { return x.videoUrl === victim.videoUrl; })) {
+            window.IKSY_MEDIA.remove(victim.videoUrl);
+          }
+        }
         if (d.activeThemeId === b.dataset.thDel) d.activeThemeId = 'default';
         S.save(d);
         toast('Custom theme deleted.');
@@ -1436,17 +1529,32 @@
         '<div class="field span-2"><label>Occasion Hero Gradient (CSS)</label><input name="heroGradient" id="tf-grad" value="' + esc(t.heroGradient || '') + '" placeholder="linear-gradient(155deg,#1A0C2E,#3B1259)"></div>' +
         '<div class="field span-2"><label>Top Banner Gradient (CSS)</label><input name="bannerBg" value="' + esc(t.bannerBg || '') + '" placeholder="linear-gradient(90deg,#1F1033,#6A1B59,#1F1033)"></div>' +
 
-        '<div class="field span-2"><label>Hero Background Image URL <small>(optional — click a built-in festival visual below)</small></label><input name="heroImageUrl" id="tf-img" value="' + esc(t.heroImageUrl || '') + '" placeholder="assets/themes/diwali-hero.jpg or https://…">' +
-          '<div class="preset-strip">' +
-            '<button type="button" class="preset-chip" data-img="assets/themes/diwali-hero.jpg">Diwali Backdrop</button>' +
-            '<button type="button" class="preset-chip" data-img="assets/themes/holi-hero.jpg">Holi Backdrop</button>' +
-            '<button type="button" class="preset-chip" data-img="assets/themes/christmas-hero.jpg">Christmas/NY Backdrop</button>' +
-            '<button type="button" class="preset-chip" data-img="">Clear Image</button>' +
+        '<div class="field span-2"><label>Hero Background Image <small>(upload a file from your computer or enter a URL)</small></label>' +
+          '<div class="upload-box">' +
+            '<div class="upload-box-top"><strong>Upload Image File</strong><span class="row-sub">JPG, PNG, WebP, or GIF</span></div>' +
+            '<input type="file" id="tf-img-file" accept="image/*">' +
+            '<div class="upload-preview" id="tf-img-prev" hidden><img id="tf-img-thumb" alt="Selected theme image"><div class="upload-preview-meta"><strong id="tf-img-name">Image</strong><small id="tf-img-size">Ready</small></div><button type="button" class="btn btn-xs btn-danger" id="tf-img-clear">Remove</button></div>' +
+            '<span class="upload-or">Or paste URL / pick a built-in backdrop</span>' +
+            '<input name="heroImageUrl" id="tf-img" value="' + esc(t.heroImageUrl || '') + '" placeholder="assets/themes/diwali-hero.jpg or https://…">' +
+            '<div class="preset-strip">' +
+              '<button type="button" class="preset-chip" data-img="assets/themes/diwali-hero.jpg">Diwali Backdrop</button>' +
+              '<button type="button" class="preset-chip" data-img="assets/themes/holi-hero.jpg">Holi Backdrop</button>' +
+              '<button type="button" class="preset-chip" data-img="assets/themes/christmas-hero.jpg">Christmas/NY Backdrop</button>' +
+              '<button type="button" class="preset-chip" data-img="">Clear Image</button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
 
-        '<div class="field"><label>Looping Background Video URL <small>(optional .mp4/.webm)</small></label><input name="videoUrl" value="' + esc(t.videoUrl || '') + '" placeholder="https://…/loop.mp4"></div>' +
-        '<div class="field"><label>Media Opacity (0.2 – 1.0)</label><input type="number" step="0.05" min="0.2" max="1" name="mediaOpacity" value="' + esc(t.mediaOpacity == null ? 0.85 : t.mediaOpacity) + '"></div>' +
+        '<div class="field span-2"><label>Looping Background Video <small>(upload a video from your computer or enter a URL)</small></label>' +
+          '<div class="upload-box">' +
+            '<div class="upload-box-top"><strong>Upload Video File</strong><span class="row-sub">MP4, WebM, MOV, or OGG — stored locally in browser</span></div>' +
+            '<input type="file" id="tf-vid-file" accept="video/*">' +
+            '<div class="upload-preview" id="tf-vid-prev" hidden><video id="tf-vid-thumb" muted loop playsinline autoplay></video><div class="upload-preview-meta"><strong id="tf-vid-name">Video</strong><small id="tf-vid-size">Ready</small></div><button type="button" class="btn btn-xs btn-danger" id="tf-vid-clear">Remove</button></div>' +
+            '<span class="upload-or">Or paste an external video URL</span>' +
+            '<input name="videoUrl" id="tf-vid" value="' + esc(t.videoUrl || '') + '" placeholder="https://…/loop.mp4">' +
+          '</div>' +
+        '</div>' +
+        '<div class="field span-2"><label>Media Opacity (0.2 – 1.0)</label><input type="number" step="0.05" min="0.2" max="1" name="mediaOpacity" value="' + esc(t.mediaOpacity == null ? 0.85 : t.mediaOpacity) + '"></div>' +
 
         '<div class="field"><label>Decorative SVG Illustration</label><select name="decorSvg">' +
           [['none', 'None'], ['toran', 'Diwali Toran & Mandala'], ['splash', 'Holi Color Splashes'], ['mandala', 'Tricolor Mandala'], ['pine', 'Festive Garland & Baubles'], ['lotus', 'Navratri Lotus Border'], ['hearts', 'Romantic Hearts']].map(function (o) {
@@ -1482,6 +1590,96 @@
       '840px'
     );
 
+    var M = window.IKSY_MEDIA;
+    var oldImgRef = t.heroImageUrl || '';
+    var oldVidRef = t.videoUrl || '';
+    var pendingImgFile = null;
+    var pendingVidFile = null;
+    var imgTempObjUrl = '';
+    var vidTempObjUrl = '';
+    var imgInput = $('#tf-img');
+    var vidInput = $('#tf-vid');
+    var imgFileInput = $('#tf-img-file');
+    var vidFileInput = $('#tf-vid-file');
+    var imgPrevWrap = $('#tf-img-prev');
+    var vidPrevWrap = $('#tf-vid-prev');
+    var imgThumb = $('#tf-img-thumb');
+    var vidThumb = $('#tf-vid-thumb');
+    var imgNameEl = $('#tf-img-name');
+    var vidNameEl = $('#tf-vid-name');
+    var imgSizeEl = $('#tf-img-size');
+    var vidSizeEl = $('#tf-vid-size');
+    var livePrev = $('#th-live-prev');
+    var liveBgMedia = null;
+
+    function revokeTemp(which) {
+      if (which === 'img' && imgTempObjUrl) { try { URL.revokeObjectURL(imgTempObjUrl); } catch (err) {} imgTempObjUrl = ''; }
+      if (which === 'vid' && vidTempObjUrl) { try { URL.revokeObjectURL(vidTempObjUrl); } catch (err) {} vidTempObjUrl = ''; }
+    }
+
+    function updateBannerMedia(imgSrc, vidSrc) {
+      if (!livePrev) return;
+      if (liveBgMedia) { liveBgMedia.remove(); liveBgMedia = null; }
+      if (vidSrc) {
+        liveBgMedia = document.createElement('video');
+        liveBgMedia.src = vidSrc;
+        liveBgMedia.muted = true; liveBgMedia.loop = true; liveBgMedia.autoplay = true; liveBgMedia.playsInline = true;
+        livePrev.insertBefore(liveBgMedia, livePrev.firstChild);
+        var pp = liveBgMedia.play(); if (pp && pp.catch) pp.catch(function () {});
+      } else if (imgSrc) {
+        liveBgMedia = document.createElement('img');
+        liveBgMedia.src = imgSrc;
+        liveBgMedia.alt = '';
+        livePrev.insertBefore(liveBgMedia, livePrev.firstChild);
+      }
+    }
+
+    function renderMediaPreviews() {
+      var curImgVal = imgInput.value.trim();
+      var curVidVal = vidInput.value.trim();
+
+      var resolveImg = pendingImgFile
+        ? Promise.resolve({ url: imgTempObjUrl, name: pendingImgFile.name, size: M ? M.fmtSize(pendingImgFile.size) : '' })
+        : (curImgVal && M && M.isIdb(curImgVal)
+            ? Promise.all([M.resolveUrl(curImgVal), M.getMeta(curImgVal)]).then(function (res) {
+                return res[0] ? { url: res[0], name: (res[1] && res[1].name) || 'Uploaded Image', size: res[1] ? 'Stored locally · ' + M.fmtSize(res[1].size) : 'Stored locally' } : null;
+              })
+            : (curImgVal ? Promise.resolve({ url: S.safeUrl(curImgVal), name: curImgVal, size: 'Linked image' }) : Promise.resolve(null)));
+
+      var resolveVid = pendingVidFile
+        ? Promise.resolve({ url: vidTempObjUrl, name: pendingVidFile.name, size: M ? M.fmtSize(pendingVidFile.size) : '' })
+        : (curVidVal && M && M.isIdb(curVidVal)
+            ? Promise.all([M.resolveUrl(curVidVal), M.getMeta(curVidVal)]).then(function (res) {
+                return res[0] ? { url: res[0], name: (res[1] && res[1].name) || 'Uploaded Video', size: res[1] ? 'Stored locally · ' + M.fmtSize(res[1].size) : 'Stored locally' } : null;
+              })
+            : (curVidVal ? Promise.resolve({ url: S.safeUrl(curVidVal), name: curVidVal, size: 'Linked video' }) : Promise.resolve(null)));
+
+      Promise.all([resolveImg, resolveVid]).then(function (res) {
+        var im = res[0], vd = res[1];
+        if (im && im.url) {
+          imgThumb.src = im.url;
+          imgNameEl.textContent = im.name;
+          imgSizeEl.textContent = im.size;
+          imgPrevWrap.hidden = false;
+        } else {
+          imgPrevWrap.hidden = true;
+          imgThumb.removeAttribute('src');
+        }
+        if (vd && vd.url) {
+          if (vidThumb.src !== vd.url) vidThumb.src = vd.url;
+          var vp = vidThumb.play(); if (vp && vp.catch) vp.catch(function () {});
+          vidNameEl.textContent = vd.name;
+          vidSizeEl.textContent = vd.size;
+          vidPrevWrap.hidden = false;
+        } else {
+          vidPrevWrap.hidden = true;
+          vidThumb.pause();
+          vidThumb.removeAttribute('src');
+        }
+        updateBannerMedia(im && im.url, vd && vd.url);
+      });
+    }
+
     function syncPrev() {
       var prev = $('#th-live-prev');
       if (!prev) return;
@@ -1493,64 +1691,158 @@
       var el = document.getElementById(fid);
       if (el) el.addEventListener('input', syncPrev);
     });
-    $$('.preset-chip', modalBody).forEach(function (ch) {
-      ch.addEventListener('click', function () { $('#tf-img').value = ch.dataset.img; toast(ch.dataset.img ? 'Selected backdrop!' : 'Image cleared.'); });
+
+    imgFileInput.addEventListener('change', function () {
+      var file = this.files && this.files[0];
+      if (!file) return;
+      if (!file.type || file.type.indexOf('image/') !== 0) {
+        toast('Please choose a valid image file (JPG, PNG, WebP, GIF).', 'bad');
+        this.value = '';
+        return;
+      }
+      revokeTemp('img');
+      pendingImgFile = file;
+      imgTempObjUrl = URL.createObjectURL(file);
+      imgInput.value = '';
+      renderMediaPreviews();
     });
-    $('#m-cancel').addEventListener('click', closeModal);
+    vidFileInput.addEventListener('change', function () {
+      var file = this.files && this.files[0];
+      if (!file) return;
+      if (!file.type || file.type.indexOf('video/') !== 0) {
+        toast('Please choose a valid video file (MP4, WebM, MOV, OGG).', 'bad');
+        this.value = '';
+        return;
+      }
+      revokeTemp('vid');
+      pendingVidFile = file;
+      vidTempObjUrl = URL.createObjectURL(file);
+      vidInput.value = '';
+      renderMediaPreviews();
+    });
+    imgInput.addEventListener('input', function () {
+      if (pendingImgFile) { revokeTemp('img'); pendingImgFile = null; imgFileInput.value = ''; }
+      renderMediaPreviews();
+    });
+    vidInput.addEventListener('input', function () {
+      if (pendingVidFile) { revokeTemp('vid'); pendingVidFile = null; vidFileInput.value = ''; }
+      renderMediaPreviews();
+    });
+    $('#tf-img-clear').addEventListener('click', function () {
+      revokeTemp('img'); pendingImgFile = null; imgFileInput.value = ''; imgInput.value = '';
+      renderMediaPreviews();
+    });
+    $('#tf-vid-clear').addEventListener('click', function () {
+      revokeTemp('vid'); pendingVidFile = null; vidFileInput.value = ''; vidInput.value = '';
+      renderMediaPreviews();
+    });
+    $$('.preset-chip', modalBody).forEach(function (ch) {
+      ch.addEventListener('click', function () {
+        revokeTemp('img'); pendingImgFile = null; imgFileInput.value = '';
+        imgInput.value = ch.dataset.img;
+        renderMediaPreviews();
+        toast(ch.dataset.img ? 'Selected backdrop!' : 'Image cleared.');
+      });
+    });
+    $('#m-cancel').addEventListener('click', function () {
+      revokeTemp('img'); revokeTemp('vid');
+      closeModal();
+    });
+    renderMediaPreviews();
 
     $('#th-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      var f = new FormData(this);
+      var formEl = this;
+      var submitBtn = formEl.querySelector('button[type="submit"]');
+      var f = new FormData(formEl);
       var darkHero = f.get('darkHero') === 'on';
-      var rec = {
-        id: existing ? existing.id : S.uid('theme'),
-        name: f.get('name').trim(),
-        emoji: f.get('emoji').trim(),
-        occasion: f.get('occasion').trim() || 'Special Day',
-        isBuiltIn: existing ? !!existing.isBuiltIn : false,
-        startDate: f.get('startDate'),
-        endDate: f.get('endDate'),
-        colors: {
-          primary: f.get('cPrimary'),
-          dark: f.get('cDark'),
-          sand: f.get('cSand'),
-          gold: f.get('cGold'),
-          cream: (t.colors && t.colors.cream) || '#F7F1E5',
-          heroInk: darkHero ? '#FCF9F2' : f.get('cPrimary')
-        },
-        heroGradient: f.get('heroGradient').trim(),
-        pageGradient: f.get('heroGradient').trim(),
-        bannerBg: f.get('bannerBg').trim(),
-        accentBar: t.accentBar || ('linear-gradient(90deg,' + f.get('cGold') + ',' + f.get('cSand') + ',' + f.get('cGold') + ')'),
-        font: f.get('font'),
-        darkHero: darkHero,
-        darkPageHero: darkHero,
-        bannerEnabled: f.get('bannerEnabled') === 'on',
-        bannerText: f.get('bannerText').trim(),
-        bannerCtaText: f.get('bannerCtaText').trim(),
-        bannerCtaUrl: f.get('bannerCtaUrl').trim() || 'contact.html',
-        heroBadge: f.get('heroBadge').trim(),
-        heroImageUrl: f.get('heroImageUrl').trim(),
-        videoUrl: f.get('videoUrl').trim(),
-        mediaOpacity: Math.max(0.2, Math.min(1, Number(f.get('mediaOpacity')) || 0.85)),
-        decorSvg: f.get('decorSvg'),
-        particles: f.get('particles'),
-        particleDensity: f.get('particleDensity'),
-        scrollEffect: f.get('scrollEffect'),
-        scrollBar: f.get('scrollBar') === 'on'
-      };
-      var store = S.load();
-      store.themes = store.themes || [];
-      if (existing) store.themes = store.themes.map(function (x) { return x.id === existing.id ? rec : x; });
-      else store.themes.push(rec);
-      if (f.get('activateNow') === 'on') {
-        store.activeThemeId = rec.id;
-        store.autoThemeByDate = false;
+      var themeId = existing ? existing.id : S.uid('theme');
+
+      if ((pendingImgFile || pendingVidFile) && !M) {
+        toast('Local media storage is unavailable in this browser.', 'bad');
+        return;
       }
-      S.save(store);
-      closeModal();
-      toast(existing ? 'Theme updated & synced!' : 'Custom theme created!');
-      render();
+
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Saving…'; }
+
+      var imgPromise = pendingImgFile
+        ? (S.isServerConnected && S.isServerConnected()
+            ? S.uploadMedia(pendingImgFile)
+            : M.saveFile('theme-img-' + themeId, pendingImgFile))
+        : Promise.resolve(String(f.get('heroImageUrl') || '').trim());
+      var vidPromise = pendingVidFile
+        ? (S.isServerConnected && S.isServerConnected()
+            ? S.uploadMedia(pendingVidFile)
+            : M.saveFile('theme-vid-' + themeId, pendingVidFile))
+        : Promise.resolve(String(f.get('videoUrl') || '').trim());
+
+      Promise.all([imgPromise, vidPromise]).then(function (mediaRefs) {
+        var finalImg = mediaRefs[0];
+        var finalVid = mediaRefs[1];
+        var store = S.load();
+        store.themes = store.themes || [];
+
+        if (M && oldImgRef && M.isIdb(oldImgRef) && oldImgRef !== finalImg) {
+          var imgStillUsed = store.themes.some(function (x) { return x.id !== themeId && x.heroImageUrl === oldImgRef; });
+          if (!imgStillUsed) M.remove(oldImgRef);
+        }
+        if (M && oldVidRef && M.isIdb(oldVidRef) && oldVidRef !== finalVid) {
+          var vidStillUsed = store.themes.some(function (x) { return x.id !== themeId && x.videoUrl === oldVidRef; });
+          if (!vidStillUsed) M.remove(oldVidRef);
+        }
+
+        var rec = {
+          id: themeId,
+          name: f.get('name').trim(),
+          emoji: f.get('emoji').trim(),
+          occasion: f.get('occasion').trim() || 'Special Day',
+          isBuiltIn: existing ? !!existing.isBuiltIn : false,
+          startDate: f.get('startDate'),
+          endDate: f.get('endDate'),
+          colors: {
+            primary: f.get('cPrimary'),
+            dark: f.get('cDark'),
+            sand: f.get('cSand'),
+            gold: f.get('cGold'),
+            cream: (t.colors && t.colors.cream) || '#F7F1E5',
+            heroInk: darkHero ? '#FCF9F2' : f.get('cPrimary')
+          },
+          heroGradient: f.get('heroGradient').trim(),
+          pageGradient: f.get('heroGradient').trim(),
+          bannerBg: f.get('bannerBg').trim(),
+          accentBar: t.accentBar || ('linear-gradient(90deg,' + f.get('cGold') + ',' + f.get('cSand') + ',' + f.get('cGold') + ')'),
+          font: f.get('font'),
+          darkHero: darkHero,
+          darkPageHero: darkHero,
+          bannerEnabled: f.get('bannerEnabled') === 'on',
+          bannerText: f.get('bannerText').trim(),
+          bannerCtaText: f.get('bannerCtaText').trim(),
+          bannerCtaUrl: f.get('bannerCtaUrl').trim() || 'contact.html',
+          heroBadge: f.get('heroBadge').trim(),
+          heroImageUrl: finalImg,
+          videoUrl: finalVid,
+          mediaOpacity: Math.max(0.2, Math.min(1, Number(f.get('mediaOpacity')) || 0.85)),
+          decorSvg: f.get('decorSvg'),
+          particles: f.get('particles'),
+          particleDensity: f.get('particleDensity'),
+          scrollEffect: f.get('scrollEffect'),
+          scrollBar: f.get('scrollBar') === 'on'
+        };
+        if (existing) store.themes = store.themes.map(function (x) { return x.id === existing.id ? rec : x; });
+        else store.themes.push(rec);
+        if (f.get('activateNow') === 'on') {
+          store.activeThemeId = rec.id;
+          store.autoThemeByDate = false;
+        }
+        S.save(store);
+        revokeTemp('img'); revokeTemp('vid');
+        closeModal();
+        toast(existing ? 'Theme updated & synced!' : 'Custom theme created!');
+        render();
+      }).catch(function (err) {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = existing ? 'Save Theme Changes' : 'Create Theme'; }
+        toast('Could not save uploaded file: ' + ((err && err.message) || 'Unknown error'), 'bad');
+      });
     });
   }
 
@@ -1619,6 +1911,31 @@
             '<div class="status" id="na-status" role="status" aria-live="polite"></div>' +
             '<div><button type="submit" class="btn btn-sm btn-gold">Create Admin Account</button></div>' +
           '</form>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="panel">' +
+        '<div class="panel-head"><h3>JSON File Storage (All Website Data)</h3>' +
+          '<span class="badge ' + (S.isServerConnected && S.isServerConnected() ? 'badge-published' : 'badge-draft') + '">' +
+            (S.isServerConnected && S.isServerConnected() ? '● Auto-Saving to data/*.json' : 'Read-Only / Offline') +
+          '</span>' +
+        '</div>' +
+        '<p class="row-sub" style="margin-bottom:1rem"><strong>Zero data is picked from or saved to localStorage.</strong> Every edit in this Admin Panel saves directly into its JSON file in <code>data/</code> when running <strong>Start-IKSY-Server.bat</strong>.</p>' +
+        '<div class="sync-cards">' +
+          [
+            ['themes', 'themes.json', 'Active theme, schedule, colors, gradients & media paths.'],
+            ['services', 'services.json', 'All services, images, checklists & CTA labels.'],
+            ['projects', 'projects.json', 'Our Work portfolio cards, tags & links.'],
+            ['testimonials', 'testimonials.json', 'Client reviews, ratings & featured flags.'],
+            ['blogs', 'blogs.json', 'All blog posts, categories & article content.'],
+            ['enquiries', 'enquiries.json', 'Contact Us submissions, statuses & notes.'],
+            ['settings', 'settings.json', 'Phone, WhatsApp, email, Instagram & address.'],
+            ['admins', 'admins.json', 'Admin usernames & salted password hashes.']
+          ].map(function (item) {
+            return '<div class="sync-box"><strong>' + item[1] + '</strong><p>' + item[2] + '</p>' +
+              '<button type="button" class="btn btn-sm btn-primary" data-dl-json="' + item[0] + '">Download ' + item[1] + '</button>' +
+              '<input type="file" data-imp-json="' + item[0] + '" accept=".json" style="min-height:auto;padding:.35rem;background:var(--ivory)"></div>';
+          }).join('') +
         '</div>' +
       '</div>' +
 
@@ -1762,6 +2079,50 @@
     });
 
     $('#sync-export-js').addEventListener('click', exportStoreDataJs);
+    $$('[data-dl-json]', root).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var k = btn.dataset.dlJson;
+        S.exportJsonFile(k);
+        toast('Downloaded ' + k + '.json!');
+      });
+    });
+    $$('[data-imp-json]', root).forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var kind = inp.dataset.impJson;
+        var file = this.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var parsed = JSON.parse(reader.result);
+            var d = S.load();
+            if (kind === 'themes') {
+              if (parsed && Array.isArray(parsed.themes)) {
+                d.themes = parsed.themes;
+                if (typeof parsed.activeThemeId === 'string') d.activeThemeId = parsed.activeThemeId;
+                if (typeof parsed.autoThemeByDate === 'boolean') d.autoThemeByDate = parsed.autoThemeByDate;
+              } else if (Array.isArray(parsed)) d.themes = parsed;
+              else throw new Error('Invalid themes.json');
+            } else if (kind === 'settings') {
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid settings.json');
+              d.settings = parsed;
+            } else if (kind === 'admins') {
+              if (!Array.isArray(parsed)) throw new Error('Invalid admins.json');
+              d.adminAccounts = parsed;
+            } else {
+              if (!Array.isArray(parsed)) throw new Error('Invalid ' + kind + '.json');
+              d[kind] = parsed;
+            }
+            S.save(d);
+            toast('Loaded ' + kind + '.json!' + (S.isServerConnected() ? ' Saved to disk.' : ' Start server or download to persist.'));
+            render();
+          } catch (err) {
+            toast('Invalid ' + kind + '.json file.', 'bad');
+          }
+        };
+        reader.readAsText(file);
+      });
+    });
     $('#sync-export-json').addEventListener('click', function () {
       S.downloadFile('iksy-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(S.load(), null, 2));
       toast('JSON backup downloaded!');
@@ -1790,10 +2151,44 @@
     });
   }
 
-  /* Cross-tab live refresh */
-  addEventListener('storage', function (e) {
-    if (e.key === S.KEY && S.isAdminAuthed()) render();
+  /* Update topbar pill & refresh once data/*.json finishes loading */
+  function updateJsonPill() {
+    var pill = $('.sync-pill');
+    var st = S.getJsonStatus ? S.getJsonStatus() : { connected: false, mode: 'offline' };
+    var authWarn = $('#server-offline-auth');
+    var globalBar = $('#global-offline-bar');
+    if (authWarn) authWarn.hidden = st.connected || st.mode === 'checking';
+    if (globalBar) globalBar.hidden = st.connected || st.mode === 'checking';
+    if (!pill) return;
+    if (st.connected) {
+      pill.textContent = '● Live JSON Files (data/*.json)';
+      pill.style.background = '#E1F1E6';
+      pill.style.color = '#185B31';
+      pill.style.borderColor = '#9EC9AC';
+      pill.title = 'Themes, blogs, enquiries, services, work, testimonials, settings & admins save directly into data/*.json';
+    } else if (st.mode === 'static') {
+      pill.textContent = '● JSON Read-Only (Run Start-IKSY-Server.bat)';
+      pill.style.background = '#F6EBD4';
+      pill.style.color = '#8A5A17';
+      pill.style.borderColor = '#E2C58A';
+    } else {
+      pill.textContent = '● Not Connected (Run Start-IKSY-Server.bat)';
+      pill.style.background = '#FBE7E4';
+      pill.style.color = '#9E281C';
+      pill.style.borderColor = '#E4ACA5';
+    }
+  }
+  addEventListener('iksy:json-loaded', function () {
+    updateJsonPill();
+    syncAuthUI();
+  });
+  addEventListener('iksy:json-saved', function (e) {
+    if (e.detail) toast('Saved directly to ' + e.detail + ' ✓');
+  });
+  addEventListener('iksy:json-error', function (e) {
+    toast('Could not write ' + (e.detail || 'JSON file') + '. Is Start-IKSY-Server.bat running?', 'bad');
   });
 
+  updateJsonPill();
   syncAuthUI();
 })();

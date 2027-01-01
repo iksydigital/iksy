@@ -277,3 +277,18 @@ table.tbl{width:100%;border-collapse:collapse;font-size:.86rem;min-width:640px}
 .pw-toggle:hover{background:var(--cream);color:var(--forest)}
 .side-user{font-size:.75rem;color:var(--sand);padding:.45rem .9rem .25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
 #admin-setup-form{display:grid;gap:.88rem}
+
+/* === Theme Local Image/Video File Upload Controls === */
+.upload-box{border:1.5px dashed var(--gold);border-radius:10px;background:var(--cream);padding:.9rem 1rem;display:grid;gap:.65rem}
+.upload-box-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem}
+.upload-box-top strong{font-size:.82rem;color:var(--forest)}
+.upload-box input[type="file"]{min-height:auto;padding:.45rem .6rem;background:var(--ivory);border:1px solid var(--line);border-radius:6px;font-size:.82rem;cursor:pointer}
+.upload-box input[type="file"]::file-selector-button{background:var(--forest);color:var(--ivory);border:0;border-radius:5px;padding:.38rem .85rem;margin-right:.75rem;font:600 .78rem var(--sans);cursor:pointer;transition:background .2s}
+.upload-box input[type="file"]::file-selector-button:hover{background:var(--dark)}
+.upload-preview{display:flex;align-items:center;gap:.75rem;padding:.5rem .65rem;border-radius:8px;background:var(--ivory);border:1px solid var(--line)}
+.upload-preview img,.upload-preview video{width:88px;height:52px;object-fit:cover;border-radius:6px;background:var(--darkest);flex:none;display:block}
+.upload-preview-meta{min-width:0;flex:1}
+.upload-preview-meta strong{display:block;font-size:.78rem;color:var(--forest);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.upload-preview-meta small{display:block;font-size:.72rem;color:var(--muted)}
+.theme-editor-preview img,.theme-editor-preview video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.52;pointer-events:none}
+.upload-or{font-size:.7rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-text)}

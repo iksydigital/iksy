@@ -1,0 +1,46 @@
+[
+  {
+    "id": "p-1",
+    "order": 1,
+    "title": "Chaat Bagaan",
+    "description": "Food and restaurant content that shows the dishes and keeps the brand's communication consistent.",
+    "categories": [
+      "design",
+      "social",
+      "video"
+    ],
+    "tags": [
+      "Social media content",
+      "Food photography & reels",
+      "Promotional creatives",
+      "Brand communication"
+    ],
+    "linkUrl": "https://www.instagram.com/chaatbagaan/",
+    "linkLabel": "View on Instagram ↗",
+    "coverStyle": "forest",
+    "coverUrl": "",
+    "status": "published"
+  },
+  {
+    "id": "p-2",
+    "order": 2,
+    "title": "K.K. Infotech",
+    "description": "Product-focused social media content, laptop videos and festive campaigns.",
+    "categories": [
+      "design",
+      "social",
+      "video"
+    ],
+    "tags": [
+      "Social media management",
+      "Promotional creatives",
+      "Laptop product videos",
+      "Festive campaigns"
+    ],
+    "linkUrl": "https://www.instagram.com/kkin.fotech/",
+    "linkLabel": "View on Instagram ↗",
+    "coverStyle": "sand",
+    "coverUrl": "",
+    "status": "published"
+  }
+]

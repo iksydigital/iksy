@@ -1256,6 +1256,8 @@
     renderBlogs(d);
   }
   renderAll();
+  addEventListener('iksy:store-updated', renderAll);
+  addEventListener('iksy:json-loaded', renderAll);
   addEventListener('storage', function (e) {
     if (e.key === S.KEY) renderAll();
   });
