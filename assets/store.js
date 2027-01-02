@@ -153,20 +153,32 @@
     snapshotSaved(m);
   }
 
+  var USERNAME_DOMAIN = 'admin.iksydigital.com';
+  var USERNAME_RE = /^[a-z0-9._-]{3,24}$/i;
+
+  function resolveAuthEmail(identifier) {
+    var v = String(identifier || '').trim().toLowerCase();
+    if (!v) return '';
+    if (v.indexOf('@') !== -1) return v;
+    if (!USERNAME_RE.test(v)) return '';
+    return v + '@' + USERNAME_DOMAIN;
+  }
+
   function checkAdminMembership(user) {
     if (!sb || !user || !user.id) return Promise.resolve(null);
     return sb
       .from('admin_users')
-      .select('user_id, email, display_name, role')
+      .select('user_id, email, username, display_name, role')
       .eq('user_id', user.id)
       .maybeSingle()
       .then(function (res) {
         if (res.error || !res.data) return null;
+        var em = res.data.email || user.email || '';
         return {
           id: res.data.user_id,
-          email: res.data.email || user.email || '',
-          username: (res.data.email || user.email || 'admin').split('@')[0],
-          displayName: res.data.display_name || user.email || 'Admin',
+          email: em,
+          username: res.data.username || (em.split('@')[0] || 'admin'),
+          displayName: res.data.display_name || res.data.username || em || 'Admin',
           role: res.data.role || 'admin'
         };
       })
@@ -493,16 +505,20 @@
     return adminUser ? clone(adminUser) : null;
   }
 
-  function signInAdmin(email, password) {
+  function signInAdmin(usernameOrEmail, password) {
     if (!sb) return Promise.reject(new Error('Supabase client is not loaded.'));
-    return sb.auth.signInWithPassword({ email: email, password: password })
+    var authEmail = resolveAuthEmail(usernameOrEmail);
+    if (!authEmail) {
+      return Promise.reject(new Error('Enter a valid username (3-24 chars: letters, numbers, dot, underscore, hyphen).'));
+    }
+    return sb.auth.signInWithPassword({ email: authEmail, password: password })
       .then(function (res) {
-        if (res.error) throw res.error;
+        if (res.error) throw new Error('Invalid username or password.');
         var user = res.data && res.data.user;
         return checkAdminMembership(user).then(function (adm) {
           if (!adm) {
             return sb.auth.signOut().then(function () {
-              throw new Error('This account is not listed in public.admin_users. Ask the owner to add user ID: ' + (user ? user.id : 'unknown'));
+              throw new Error('This account is not authorized in public.admin_users. Ask the owner to add user ID: ' + (user ? user.id : 'unknown'));
             });
           }
           adminUser = adm;

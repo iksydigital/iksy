@@ -49,11 +49,11 @@
   <div id="admin-login-wrap" hidden>
    <span class="eyebrow">Protected Admin Route</span>
    <h1>Admin Panel Sign In</h1>
-   <p class="auth-sub">Sign in with your Supabase admin email and password.</p>
+   <p class="auth-sub">Sign in with your username and password.</p>
    <form id="admin-login-form" novalidate>
     <div class="field">
-     <label for="a-email">Admin Email</label>
-     <input id="a-email" type="email" autocomplete="email" placeholder="e.g. iksydigital@gmail.com" required>
+     <label for="a-user">Username</label>
+     <input id="a-user" type="text" autocomplete="username" placeholder="e.g. yash_admin" required>
     </div>
     <div class="field">
      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem">
@@ -74,7 +74,7 @@
   <div id="admin-forgot-wrap" hidden>
    <span class="eyebrow">Account Recovery</span>
    <h1>Reset Password</h1>
-   <p class="auth-sub">Enter your admin email to receive a secure password reset link from Supabase.</p>
+   <p class="auth-sub">If your account uses a real email, enter it below for a reset link. For username-only accounts, reset your password inside <strong>Supabase Dashboard → Authentication → Users</strong>.</p>
    <form id="forgot-form" novalidate style="display:grid;gap:.9rem">
     <div class="field">
      <label for="f-email">Admin Email</label>

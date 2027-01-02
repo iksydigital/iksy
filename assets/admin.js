@@ -127,8 +127,8 @@
       adminShell.hidden = false;
       authSubView = 'login';
       if (sideUserLabel) {
-        sideUserLabel.textContent = 'Signed in: ' + (sess.email || sess.username || 'admin');
-        sideUserLabel.title = (sess.displayName || sess.email || 'Admin') + ' (' + (sess.role || 'admin') + ')';
+        sideUserLabel.textContent = 'Signed in as @' + (sess.username || 'admin');
+        sideUserLabel.title = (sess.displayName || sess.username || 'Admin') + ' (' + (sess.role || 'admin') + ')';
       }
       render();
     } else {
@@ -145,8 +145,8 @@
     forgotBtn.addEventListener('click', function () {
       authSubView = 'forgot';
       if (forgotStatus) { forgotStatus.className = 'status'; forgotStatus.textContent = ''; }
-      var fe = $('#f-email'), ae = $('#a-email');
-      if (fe && ae && ae.value) fe.value = ae.value.trim();
+      var fe = $('#f-email'), au = $('#a-user');
+      if (fe && au && au.value && au.value.indexOf('@') !== -1) fe.value = au.value.trim();
       syncAuthUI();
     });
   }
@@ -224,25 +224,25 @@
 
   loginForm.addEventListener('submit', function (e) {
     e.preventDefault();
-    var email = ($('#a-email').value || '').trim();
+    var user = ($('#a-user').value || '').trim();
     var pass = $('#a-pass').value || '';
-    if (!email || !pass) {
+    if (!user || !pass) {
       loginStatus.className = 'status bad';
-      loginStatus.textContent = 'Please enter both your email and password.';
+      loginStatus.textContent = 'Please enter both your username and password.';
       return;
     }
     loginStatus.className = 'status';
     loginStatus.textContent = '';
     if (loginBtn) { loginBtn.disabled = true; loginBtn.textContent = 'Signing in…'; }
-    S.signInAdmin(email, pass)
+    S.signInAdmin(user, pass)
       .then(function (adm) {
         loginForm.reset();
-        toast('Welcome back, ' + (adm.displayName || adm.email) + '!');
+        toast('Welcome back, @' + (adm.username || user) + '!');
         syncAuthUI();
       })
       .catch(function (err) {
         loginStatus.className = 'status bad';
-        loginStatus.textContent = (err && err.message) || 'Invalid email or password.';
+        loginStatus.textContent = (err && err.message) || 'Invalid username or password.';
       })
       .finally(function () {
         if (loginBtn) { loginBtn.disabled = false; loginBtn.textContent = 'Sign In to Admin →'; }
@@ -1922,7 +1922,7 @@
 
       '<div class="panel">' +
         '<div class="panel-head"><h3>Admin Account &amp; Security (Supabase Auth)</h3><span class="badge badge-active">' + esc(sess.role || 'admin') + '</span></div>' +
-        '<p class="row-sub" style="margin-bottom:1rem">Signed in as <strong>' + esc(sess.email || '—') + '</strong> (' + esc(sess.displayName || 'Admin') + '). To add another team admin, create the user in <strong>Supabase Dashboard → Authentication → Users</strong> and add their <code>user_id</code> to <code>public.admin_users</code>.</p>' +
+        '<p class="row-sub" style="margin-bottom:1rem">Signed in as <strong>@' + esc(sess.username || 'admin') + '</strong> (' + esc(sess.displayName || 'Admin') + '). To add another team admin, create <code>&lt;username&gt;@admin.iksydigital.com</code> in <strong>Supabase Dashboard → Authentication → Users</strong> and add their <code>user_id</code> and <code>username</code> to <code>public.admin_users</code>.</p>' +
         '<form id="change-pw-form" class="inline-add" style="display:grid;gap:.8rem;max-width:440px" novalidate>' +
           '<h4 style="font:600 1.2rem var(--serif);color:var(--forest)">Change My Password</h4>' +
           '<div class="field"><label>New Password <small>(min 6 chars)</small></label><div class="pw-wrap"><input id="cp-new" type="password" name="newPassword" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw="cp-new">Show</button></div></div>' +
