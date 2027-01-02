@@ -1,4 +1,4 @@
-/* IKSY Digital — Pure JSON File Store (ALL website data lives in data/*.json, NEVER localStorage) */
+/* IKSY Digital — Supabase Live Store (Database + Auth + Storage, zero localStorage site data) */
 (function (w) {
   'use strict';
 
@@ -6,16 +6,56 @@
   var ADMIN_SESSION_KEY = 'iksy_admin_session_v1';
   var CLIENT_SESSION_KEY = 'iksy_client_session_v1';
 
-  /* Actively clear any old website data left in localStorage */
+  /* Actively wipe any legacy website data left in localStorage */
   try { localStorage.removeItem(LEGACY_KEY); } catch (e) {}
 
-  var jsonMode = /^https?:$/i.test(location.protocol) ? 'checking' : 'offline';
+  var cfg = w.IKSY_SUPABASE_CONFIG || {};
+  var sb = null;
+  if (w.supabase && typeof w.supabase.createClient === 'function' && cfg.url && cfg.publishableKey) {
+    sb = w.supabase.createClient(cfg.url, cfg.publishableKey);
+  }
+  var MEDIA_BUCKET = cfg.mediaBucket || 'iksy-media';
+
+  var jsonMode = sb ? 'checking' : 'offline';
   var jsonLoaded = false;
-  var apiBase = '';
   var mem = null;
   var lastSaved = {};
   var loadPromise = null;
+  var adminUser = null; /* { id, email, username, displayName, role } */
+  var adminRoleChecked = false;
+  var recoveryMode = false;
   var liveChannel = null;
+
+  if (sb && sb.auth && typeof sb.auth.onAuthStateChange === 'function') {
+    sb.auth.onAuthStateChange(function (event, session) {
+      if (event === 'PASSWORD_RECOVERY') {
+        recoveryMode = true;
+        emit('iksy:password-recovery', true);
+        return;
+      }
+      if (event === 'SIGNED_OUT') {
+        var hadAdmin = !!adminUser;
+        adminUser = null;
+        recoveryMode = false;
+        initMem().enquiries = [];
+        lastSaved.enquiries = '[]';
+        if (hadAdmin) emit('iksy:auth-changed', null);
+        return;
+      }
+      if (event === 'SIGNED_IN' && session && session.user && !adminUser && adminRoleChecked && !recoveryMode) {
+        checkAdminMembership(session.user).then(function (adm) {
+          if (adm) {
+            adminUser = adm;
+            fetchAllFromSupabase().then(function () {
+              emit('iksy:auth-changed', clone(adm));
+              emit('iksy:json-loaded', load());
+            });
+          }
+        });
+      }
+    });
+  }
+
   try {
     if (typeof BroadcastChannel !== 'undefined') {
       liveChannel = new BroadcastChannel('iksy_live_sync');
@@ -25,8 +65,7 @@
             applyPayload(ev.data.snapshot);
             emit('iksy:store-updated', load());
           } else {
-            loadPromise = null;
-            loadJsonFiles();
+            refreshRemote();
           }
         }
       };
@@ -50,7 +89,7 @@
     var def = clone(w.IKSY_DEFAULT_DATA || {});
     mem = {
       version: def.version || 7,
-      adminAccounts: Array.isArray(def.adminAccounts) ? def.adminAccounts : [],
+      adminAccounts: [],
       activeThemeId: typeof def.activeThemeId === 'string' ? def.activeThemeId : 'default',
       autoThemeByDate: !!def.autoThemeByDate,
       themes: Array.isArray(def.themes) ? def.themes : [],
@@ -59,8 +98,8 @@
       settings: def.settings && typeof def.settings === 'object' ? def.settings : {},
       testimonials: Array.isArray(def.testimonials) ? def.testimonials : [],
       blogs: Array.isArray(def.blogs) ? def.blogs : [],
-      clients: Array.isArray(def.clients) ? def.clients : [],
-      enquiries: Array.isArray(def.enquiries) ? def.enquiries : []
+      clients: [],
+      enquiries: []
     };
     return mem;
   }
@@ -73,25 +112,12 @@
       services:     JSON.stringify(m.services),
       projects:     JSON.stringify(m.projects),
       testimonials: JSON.stringify(m.testimonials),
-      settings:     JSON.stringify(m.settings),
-      admins:       JSON.stringify(m.adminAccounts),
-      clients:      JSON.stringify(m.clients)
+      settings:     JSON.stringify(m.settings)
     };
   }
 
   function emit(name, detail) {
     try { w.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) {}
-  }
-
-  function postJson(path, payload) {
-    return fetch(apiBase + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    });
   }
 
   function broadcastUpdate(m) {
@@ -102,13 +128,10 @@
         snapshot: {
           themesData: themesPayload(m),
           blogs: m.blogs,
-          enquiries: m.enquiries,
           services: m.services,
           projects: m.projects,
           testimonials: m.testimonials,
-          settings: m.settings,
-          adminAccounts: m.adminAccounts,
-          clients: m.clients
+          settings: m.settings
         }
       });
     } catch (e) {}
@@ -127,101 +150,114 @@
     if (Array.isArray(res.projects))      m.projects = res.projects;
     if (Array.isArray(res.testimonials))  m.testimonials = res.testimonials;
     if (res.settings && typeof res.settings === 'object') m.settings = res.settings;
-    if (Array.isArray(res.adminAccounts)) m.adminAccounts = res.adminAccounts;
-    if (Array.isArray(res.clients))       m.clients = res.clients;
     snapshotSaved(m);
   }
 
-  function fetchJsonOpt(path) {
-    return fetch(path, { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
+  function checkAdminMembership(user) {
+    if (!sb || !user || !user.id) return Promise.resolve(null);
+    return sb
+      .from('admin_users')
+      .select('user_id, email, display_name, role')
+      .eq('user_id', user.id)
+      .maybeSingle()
+      .then(function (res) {
+        if (res.error || !res.data) return null;
+        return {
+          id: res.data.user_id,
+          email: res.data.email || user.email || '',
+          username: (res.data.email || user.email || 'admin').split('@')[0],
+          displayName: res.data.display_name || user.email || 'Admin',
+          role: res.data.role || 'admin'
+        };
+      })
       .catch(function () { return null; });
   }
 
-  function tryServerBase(base) {
-    return fetch(base + '/api/data', { cache: 'no-store' })
-      .then(function (r) {
-        if (!r.ok) throw new Error('No API');
-        return r.json();
+  function fetchAllFromSupabase() {
+    var tasks = [
+      sb.from('site_docs').select('key, data').in('key', ['themes', 'settings']),
+      sb.from('services').select('id, sort_order, data').order('sort_order', { ascending: true }),
+      sb.from('projects').select('id, sort_order, data').order('sort_order', { ascending: true }),
+      sb.from('testimonials').select('id, sort_order, data').order('sort_order', { ascending: true }),
+      sb.from('blogs').select('id, data'),
+      adminUser ? sb.from('enquiries').select('id, data, created_at').order('created_at', { ascending: false }) : Promise.resolve({ data: null, error: null })
+    ];
+    return Promise.all(tasks).then(function (results) {
+      var docs = results[0].data || [];
+      var themesDoc = docs.find(function (r) { return r.key === 'themes'; });
+      var settingsDoc = docs.find(function (r) { return r.key === 'settings'; });
+
+      var payload = {
+        themesData: themesDoc ? themesDoc.data : null,
+        settings: settingsDoc ? settingsDoc.data : null,
+        services: results[1].data ? results[1].data.map(function (r) { return r.data; }) : null,
+        projects: results[2].data ? results[2].data.map(function (r) { return r.data; }) : null,
+        testimonials: results[3].data ? results[3].data.map(function (r) { return r.data; }) : null,
+        blogs: results[4].data ? results[4].data.map(function (r) { return r.data; }) : null
+      };
+      if (adminUser && results[5].data) {
+        payload.enquiries = results[5].data.map(function (r) { return r.data; });
+      }
+      applyPayload(payload);
+      return load();
+    });
+  }
+
+  function loadRemoteData() {
+    if (loadPromise) return loadPromise;
+    initMem();
+    if (!sb) {
+      jsonMode = 'offline';
+      jsonLoaded = true;
+      adminRoleChecked = true;
+      loadPromise = Promise.resolve(getJsonStatus());
+      emit('iksy:json-loaded', load());
+      return loadPromise;
+    }
+
+    loadPromise = sb.auth.getUser()
+      .then(function (userRes) {
+        /* Verify JWT live with Supabase Auth (never trust cached session alone) */
+        var user = userRes && userRes.data && !userRes.error ? userRes.data.user : null;
+        return checkAdminMembership(user).then(function (adm) {
+          adminUser = adm;
+          adminRoleChecked = true;
+          return fetchAllFromSupabase();
+        });
       })
-      .then(function (res) {
-        if (!res || !res.ok) throw new Error('Invalid API');
-        apiBase = base;
-        jsonMode = 'server';
+      .then(function (full) {
+        jsonMode = 'supabase';
         jsonLoaded = true;
-        applyPayload(res);
-        var full = load();
         emit('iksy:json-loaded', full);
         emit('iksy:store-updated', full);
         return getJsonStatus();
-      });
-  }
-
-  function loadJsonFiles() {
-    if (loadPromise) return loadPromise;
-    initMem();
-    var isHttp = /^https?:$/i.test(location.protocol);
-    var firstTry = isHttp ? tryServerBase('') : tryServerBase('http://localhost:8080');
-    loadPromise = firstTry
-      .catch(function () {
-        /* If opened via VS Code Live Server (e.g. :5500), also try Start-IKSY-Server.bat on :8080 */
-        if (isHttp && location.port !== '8080') return tryServerBase('http://localhost:8080');
-        throw new Error('No server');
       })
-      .catch(function () {
-        if (!isHttp) {
-          jsonMode = 'offline';
-          jsonLoaded = true;
-          var offFull = load();
-          emit('iksy:json-loaded', offFull);
-          return getJsonStatus();
-        }
-        /* Fallback: read-only static data/*.json files when hosted without server.ps1 */
-        return Promise.all([
-          fetchJsonOpt('data/themes.json'),
-          fetchJsonOpt('data/blogs.json'),
-          fetchJsonOpt('data/enquiries.json'),
-          fetchJsonOpt('data/services.json'),
-          fetchJsonOpt('data/projects.json'),
-          fetchJsonOpt('data/testimonials.json'),
-          fetchJsonOpt('data/settings.json'),
-          fetchJsonOpt('data/admins.json'),
-          fetchJsonOpt('data/clients.json')
-        ]).then(function (arr) {
-          var gotAny = arr.some(function (x) { return x !== null; });
-          jsonMode = gotAny ? 'static' : 'offline';
-          jsonLoaded = true;
-          if (gotAny) {
-            applyPayload({
-              themesData: arr[0],
-              blogs: arr[1],
-              enquiries: arr[2],
-              services: arr[3],
-              projects: arr[4],
-              testimonials: arr[5],
-              settings: arr[6],
-              adminAccounts: arr[7],
-              clients: arr[8]
-            });
-          }
-          var full = load();
-          emit('iksy:json-loaded', full);
-          emit('iksy:store-updated', full);
-          return getJsonStatus();
-        });
+      .catch(function (err) {
+        jsonMode = 'offline';
+        jsonLoaded = true;
+        adminRoleChecked = true;
+        emit('iksy:json-error', (err && err.message) || 'Supabase connection failed');
+        var full = load();
+        emit('iksy:json-loaded', full);
+        return getJsonStatus();
       });
     return loadPromise;
   }
 
-  function isServerConnected() { return jsonMode === 'server'; }
-  function getJsonStatus() { return { mode: jsonMode, connected: jsonMode === 'server', loaded: jsonLoaded }; }
+  function refreshRemote() {
+    loadPromise = null;
+    return loadRemoteData();
+  }
+
+  function isServerConnected() { return jsonMode === 'supabase'; }
+  function getJsonStatus() { return { mode: jsonMode, connected: jsonMode === 'supabase', loaded: jsonLoaded, authChecked: adminRoleChecked }; }
 
   function mergeDefaults(saved) {
     var def = clone(w.IKSY_DEFAULT_DATA || {});
     if (!saved || typeof saved !== 'object') return def;
     return {
       version: def.version || 7,
-      adminAccounts: Array.isArray(saved.adminAccounts) ? saved.adminAccounts : [],
+      adminAccounts: [],
       activeThemeId: typeof saved.activeThemeId === 'string' ? saved.activeThemeId : (def.activeThemeId || 'default'),
       autoThemeByDate: typeof saved.autoThemeByDate === 'boolean' ? saved.autoThemeByDate : false,
       themes: Array.isArray(saved.themes) ? saved.themes : def.themes,
@@ -230,8 +266,8 @@
       settings: saved.settings && typeof saved.settings === 'object' ? Object.assign({}, def.settings, saved.settings) : def.settings,
       testimonials: Array.isArray(saved.testimonials) ? saved.testimonials : def.testimonials,
       blogs: Array.isArray(saved.blogs) ? saved.blogs : def.blogs,
-      clients: Array.isArray(saved.clients) ? saved.clients : def.clients,
-      enquiries: Array.isArray(saved.enquiries) ? saved.enquiries : def.enquiries
+      clients: [],
+      enquiries: Array.isArray(saved.enquiries) ? saved.enquiries : []
     };
   }
 
@@ -239,18 +275,59 @@
     return clone(initMem());
   }
 
-  function syncSlice(key, endpoint, value) {
+  function syncDoc(key, value) {
     var str = JSON.stringify(value);
     if (str === lastSaved[key]) return;
+    var prev = lastSaved[key];
     lastSaved[key] = str;
-    postJson(endpoint, value)
-      .then(function () {
-        emit('iksy:json-saved', 'data/' + key + '.json');
-      })
-      .catch(function () {
-        lastSaved[key] = '';
-        emit('iksy:json-error', 'data/' + key + '.json');
+    sb.from('site_docs')
+      .upsert({ key: key, data: value, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+      .then(function (res) {
+        if (res.error) {
+          lastSaved[key] = prev;
+          emit('iksy:json-error', key + ': ' + res.error.message);
+        } else {
+          emit('iksy:json-saved', 'Supabase (' + key + ')');
+        }
       });
+  }
+
+  function syncCollection(table, items, hasOrder) {
+    var str = JSON.stringify(items);
+    if (str === lastSaved[table]) return;
+    var prev = lastSaved[table];
+    lastSaved[table] = str;
+
+    var oldIds = [];
+    try { oldIds = (JSON.parse(prev || '[]') || []).map(function (x) { return x.id; }).filter(Boolean); } catch (e) {}
+    var newIds = items.map(function (x) { return x.id; }).filter(Boolean);
+    var removedIds = oldIds.filter(function (id) { return newIds.indexOf(id) === -1; });
+
+    var rows = items.map(function (item, idx) {
+      var row = { id: item.id, data: item };
+      if (hasOrder) row.sort_order = Number(item.order) || (idx + 1);
+      if (table === 'enquiries') row.created_at = item.createdAt || new Date().toISOString();
+      else row.updated_at = new Date().toISOString();
+      return row;
+    });
+
+    var upsertP = rows.length
+      ? sb.from(table).upsert(rows, { onConflict: 'id' })
+      : Promise.resolve({ error: null });
+
+    upsertP.then(function (res) {
+      if (res.error) throw res.error;
+      if (removedIds.length) {
+        return sb.from(table).delete().in('id', removedIds);
+      }
+      return { error: null };
+    }).then(function (delRes) {
+      if (delRes && delRes.error) throw delRes.error;
+      emit('iksy:json-saved', 'Supabase (' + table + ')');
+    }).catch(function (err) {
+      lastSaved[table] = prev;
+      emit('iksy:json-error', table + ': ' + ((err && err.message) || 'Save failed'));
+    });
   }
 
   function save(data) {
@@ -258,29 +335,26 @@
       var m = initMem();
       if (typeof data.activeThemeId === 'string') m.activeThemeId = data.activeThemeId;
       if (typeof data.autoThemeByDate === 'boolean') m.autoThemeByDate = data.autoThemeByDate;
-      if (Array.isArray(data.themes))        m.themes = data.themes;
-      if (Array.isArray(data.blogs))         m.blogs = data.blogs;
-      if (Array.isArray(data.enquiries))     m.enquiries = data.enquiries;
-      if (Array.isArray(data.services))      m.services = data.services;
-      if (Array.isArray(data.projects))      m.projects = data.projects;
-      if (Array.isArray(data.testimonials))  m.testimonials = data.testimonials;
+      if (Array.isArray(data.themes))       m.themes = data.themes;
+      if (Array.isArray(data.blogs))        m.blogs = data.blogs;
+      if (Array.isArray(data.enquiries))    m.enquiries = data.enquiries;
+      if (Array.isArray(data.services))     m.services = data.services;
+      if (Array.isArray(data.projects))     m.projects = data.projects;
+      if (Array.isArray(data.testimonials)) m.testimonials = data.testimonials;
       if (data.settings && typeof data.settings === 'object') m.settings = data.settings;
-      if (Array.isArray(data.adminAccounts)) m.adminAccounts = data.adminAccounts;
-      if (Array.isArray(data.clients))       m.clients = data.clients;
 
-      if (jsonMode === 'server') {
-        syncSlice('themes',       '/api/themes',       themesPayload(m));
-        syncSlice('blogs',        '/api/blogs',        m.blogs);
-        syncSlice('enquiries',    '/api/enquiries',    m.enquiries);
-        syncSlice('services',     '/api/services',     m.services);
-        syncSlice('projects',     '/api/projects',     m.projects);
-        syncSlice('testimonials', '/api/testimonials', m.testimonials);
-        syncSlice('settings',     '/api/settings',     m.settings);
-        syncSlice('admins',       '/api/admins',       m.adminAccounts);
-        syncSlice('clients',      '/api/clients',      m.clients);
+      if (sb && adminUser) {
+        syncDoc('themes', themesPayload(m));
+        syncDoc('settings', m.settings);
+        syncCollection('services', m.services, true);
+        syncCollection('projects', m.projects, true);
+        syncCollection('testimonials', m.testimonials, true);
+        syncCollection('blogs', m.blogs, false);
+        syncCollection('enquiries', m.enquiries, false);
+      } else if (sb && !adminUser) {
+        emit('iksy:json-error', 'Please sign in as an admin to save changes to Supabase.');
       }
 
-      /* NEVER writes to localStorage — all data stays in memory + data/*.json */
       broadcastUpdate(m);
       emit('iksy:store-updated', load());
       return true;
@@ -295,17 +369,59 @@
     return load();
   }
 
+  function addEnquiry(entry) {
+    var m = initMem();
+    var rec = Object.assign({
+      id: uid('e'),
+      source: 'website',
+      name: '',
+      phone: '',
+      email: '',
+      businessName: '',
+      website: '',
+      social: '',
+      goal: '',
+      service: '',
+      message: '',
+      status: 'new',
+      notes: '',
+      createdAt: new Date().toISOString()
+    }, entry);
+
+    if (adminUser) {
+      m.enquiries.unshift(rec);
+      lastSaved.enquiries = JSON.stringify(m.enquiries);
+    }
+
+    if (sb) {
+      sb.from('enquiries')
+        .insert({ id: rec.id, data: rec, created_at: rec.createdAt })
+        .then(function (res) {
+          if (res.error) emit('iksy:json-error', 'Enquiry could not be saved: ' + res.error.message);
+          else emit('iksy:json-saved', 'Supabase (enquiries)');
+        });
+    }
+    emit('iksy:store-updated', load());
+    return rec;
+  }
+
   function uploadMedia(file) {
-    if (!file || jsonMode !== 'server') return Promise.reject(new Error('JSON server is not connected.'));
-    return fetch(apiBase + '/api/upload', {
-      method: 'POST',
-      headers: { 'X-File-Name': file.name || 'upload.bin', 'Content-Type': file.type || 'application/octet-stream' },
-      body: file
-    }).then(function (r) {
-      return r.json().then(function (j) {
-        if (!r.ok || !j.ok || !j.url) throw new Error(j.error || 'Upload failed');
-        return j.url;
-      });
+    if (!sb || !file) return Promise.reject(new Error('Supabase Storage is not available.'));
+    var rawName = file.name || 'media';
+    var dotIdx = rawName.lastIndexOf('.');
+    var base = (dotIdx > 0 ? rawName.slice(0, dotIdx) : rawName).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 48) || 'media';
+    var ext = dotIdx > 0 ? rawName.slice(dotIdx).toLowerCase().replace(/[^.a-z0-9]/g, '') : '';
+    var path = 'themes/' + base + '-' + Date.now() + ext;
+
+    return sb.storage.from(MEDIA_BUCKET).upload(path, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type || undefined
+    }).then(function (res) {
+      if (res.error) throw res.error;
+      var pub = sb.storage.from(MEDIA_BUCKET).getPublicUrl(path);
+      if (!pub || !pub.data || !pub.data.publicUrl) throw new Error('Could not get public media URL.');
+      return pub.data.publicUrl;
     });
   }
 
@@ -318,12 +434,119 @@
       services:     ['services.json',     m.services || []],
       projects:     ['projects.json',     m.projects || []],
       testimonials: ['testimonials.json', m.testimonials || []],
-      settings:     ['settings.json',     m.settings || {}],
-      admins:       ['admins.json',       m.adminAccounts || []],
-      clients:      ['clients.json',      m.clients || []]
+      settings:     ['settings.json',     m.settings || {}]
     };
     if (map[kind]) downloadFile(map[kind][0], JSON.stringify(map[kind][1], null, 2));
   }
+
+  function formatEnquiriesAsText(list) {
+    var out = [
+      'IKSY Digital - Contact Us Enquiries Log (notes.txt)',
+      '============================================================',
+      ''
+    ];
+    (list || []).forEach(function (e) {
+      out.push('Date     : ' + fmtDate(e.createdAt));
+      out.push('Name     : ' + (e.name || ''));
+      out.push('Phone    : ' + (e.phone || ''));
+      out.push('Email    : ' + (e.email || ''));
+      if (e.businessName) out.push('Business : ' + e.businessName);
+      if (e.website)      out.push('Website  : ' + e.website);
+      if (e.social)       out.push('Social   : ' + e.social);
+      if (e.goal)         out.push('Goal     : ' + e.goal);
+      if (e.service)      out.push('Service  : ' + e.service);
+      if (e.status)       out.push('Status   : ' + e.status);
+      if (e.message)      out.push('Message  : ' + e.message);
+      if (e.notes)        out.push('Notes    : ' + e.notes);
+      out.push('------------------------------------------------------------');
+      out.push('');
+    });
+    return out.join('\r\n');
+  }
+
+  function fetchNotes() {
+    if (!sb) return Promise.reject(new Error('Supabase not connected'));
+    if (!adminUser) return Promise.resolve('Sign in as admin to view enquiries.');
+    return sb.from('enquiries')
+      .select('id, data, created_at')
+      .order('created_at', { ascending: false })
+      .then(function (res) {
+        if (res.error) throw res.error;
+        var list = (res.data || []).map(function (r) { return r.data; });
+        var m = initMem();
+        m.enquiries = list;
+        lastSaved.enquiries = JSON.stringify(list);
+        return formatEnquiriesAsText(list);
+      });
+  }
+
+  function saveNotes() {
+    return Promise.reject(new Error('Enquiries are stored securely in Supabase. Update status/notes from each enquiry row above.'));
+  }
+
+  /* Supabase Auth helpers */
+  function isAdminAuthed() {
+    return !!adminUser;
+  }
+
+  function getAdminSession() {
+    return adminUser ? clone(adminUser) : null;
+  }
+
+  function signInAdmin(email, password) {
+    if (!sb) return Promise.reject(new Error('Supabase client is not loaded.'));
+    return sb.auth.signInWithPassword({ email: email, password: password })
+      .then(function (res) {
+        if (res.error) throw res.error;
+        var user = res.data && res.data.user;
+        return checkAdminMembership(user).then(function (adm) {
+          if (!adm) {
+            return sb.auth.signOut().then(function () {
+              throw new Error('This account is not listed in public.admin_users. Ask the owner to add user ID: ' + (user ? user.id : 'unknown'));
+            });
+          }
+          adminUser = adm;
+          adminRoleChecked = true;
+          return fetchAllFromSupabase().then(function () {
+            emit('iksy:json-loaded', load());
+            return clone(adm);
+          });
+        });
+      });
+  }
+
+  function signOutAdmin() {
+    adminUser = null;
+    initMem().enquiries = [];
+    lastSaved.enquiries = '[]';
+    try { sessionStorage.removeItem(ADMIN_SESSION_KEY); } catch (e) {}
+    if (!sb) return Promise.resolve();
+    return sb.auth.signOut();
+  }
+
+  function changeAdminPassword(newPassword) {
+    if (!sb) return Promise.reject(new Error('Supabase not connected.'));
+    return sb.auth.updateUser({ password: newPassword }).then(function (res) {
+      if (res.error) throw res.error;
+      recoveryMode = false;
+      return true;
+    });
+  }
+
+  function resetPasswordForEmail(email) {
+    if (!sb) return Promise.reject(new Error('Supabase not connected.'));
+    var opts = {};
+    if (/^https?:$/i.test(location.protocol)) {
+      opts.redirectTo = location.origin + location.pathname;
+    }
+    return sb.auth.resetPasswordForEmail(email, opts).then(function (res) {
+      if (res.error) throw res.error;
+      return true;
+    });
+  }
+
+  function isRecoveryMode() { return recoveryMode; }
+  function clearRecoveryMode() { recoveryMode = false; }
 
   function uid(prefix) {
     return (prefix || 'id') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
@@ -424,40 +647,11 @@
     return html.join('\n');
   }
 
-  function addEnquiry(entry) {
-    var m = initMem();
-    var rec = Object.assign({
-      id: uid('e'),
-      source: 'website',
-      name: '',
-      phone: '',
-      email: '',
-      businessName: '',
-      website: '',
-      social: '',
-      goal: '',
-      service: '',
-      message: '',
-      status: 'new',
-      notes: '',
-      createdAt: new Date().toISOString()
-    }, entry);
-    m.enquiries.unshift(rec);
-    lastSaved.enquiries = JSON.stringify(m.enquiries);
-    if (jsonMode === 'server') {
-      postJson('/api/enquiry', rec)
-        .then(function () { emit('iksy:json-saved', 'data/enquiries.json'); })
-        .catch(function () { emit('iksy:json-error', 'data/enquiries.json'); });
-    }
-    emit('iksy:store-updated', load());
-    return rec;
-  }
-
   function getClientSession() {
     try { return sessionStorage.getItem(CLIENT_SESSION_KEY) || ''; } catch (e) { return ''; }
   }
-  function setClientSession(clientId) {
-    try { sessionStorage.setItem(CLIENT_SESSION_KEY, clientId); } catch (e) {}
+  function setClientSession(id) {
+    try { sessionStorage.setItem(CLIENT_SESSION_KEY, id); } catch (e) {}
   }
   function clearClientSession() {
     try { sessionStorage.removeItem(CLIENT_SESSION_KEY); } catch (e) {}
@@ -468,59 +662,7 @@
     for (var i = 0; i < 16; i++) out += chars[Math.floor(Math.random() * 16)];
     return out;
   }
-
-  /* Pure-JS salted password hash (works offline on file://, http://, and https://) */
-  function hashPassword(password, salt) {
-    var s = String(salt || '') + '::iksy::' + String(password || '');
-    var h1 = 0xdeadbeef ^ s.length, h2 = 0x41c6ce57 ^ s.length;
-    for (var round = 0; round < 200; round++) {
-      var input = s + '#' + round;
-      for (var i = 0; i < input.length; i++) {
-        var ch = input.charCodeAt(i);
-        h1 = Math.imul(h1 ^ ch, 2654435761);
-        h2 = Math.imul(h2 ^ ch, 1597334677);
-      }
-      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    }
-    var hex = function (n) { return (n >>> 0).toString(16).padStart(8, '0'); };
-    return 'h1$' + hex(h1) + hex(h2);
-  }
-
-  function isAdminAuthed() {
-    try {
-      var raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
-      if (!raw) return false;
-      var parsed = JSON.parse(raw);
-      return !!(parsed && parsed.username);
-    } catch (e) {
-      return false;
-    }
-  }
-
-  function getAdminSession() {
-    try {
-      var raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function setAdminAuthed(userObj) {
-    try {
-      if (userObj && userObj.username) {
-        sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({
-          id: userObj.id || '',
-          username: userObj.username,
-          displayName: userObj.displayName || userObj.username,
-          role: userObj.role || 'Admin'
-        }));
-      } else {
-        sessionStorage.removeItem(ADMIN_SESSION_KEY);
-      }
-    } catch (e) {}
-  }
+  function hashPassword(password, salt) { return String(salt || '') + ':' + String(password || ''); }
 
   function downloadFile(filename, content, mime) {
     var blob = new Blob([content], { type: mime || 'application/json;charset=utf-8' });
@@ -534,30 +676,6 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }, 100);
-  }
-
-  function fetchNotes() {
-    var target = jsonMode === 'server' ? (apiBase + '/api/notes') : 'notes.txt';
-    if (!/^https?:$/i.test(location.protocol) && jsonMode !== 'server') {
-      return Promise.reject(new Error('Server not running'));
-    }
-    return fetch(target, { cache: 'no-store' }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.text();
-    });
-  }
-
-  function saveNotes(text) {
-    if (jsonMode !== 'server') return Promise.reject(new Error('Server not running'));
-    return fetch(apiBase + '/api/notes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      body: String(text || '')
-    }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      emit('iksy:json-saved', 'notes.txt');
-      return r.json();
-    });
   }
 
   w.IKSY_STORE = {
@@ -579,12 +697,19 @@
     clearClientSession: clearClientSession,
     isAdminAuthed: isAdminAuthed,
     getAdminSession: getAdminSession,
-    setAdminAuthed: setAdminAuthed,
+    setAdminAuthed: function () {},
+    signInAdmin: signInAdmin,
+    signOutAdmin: signOutAdmin,
+    changeAdminPassword: changeAdminPassword,
+    resetPasswordForEmail: resetPasswordForEmail,
+    isRecoveryMode: isRecoveryMode,
+    clearRecoveryMode: clearRecoveryMode,
     makeSalt: makeSalt,
     hashPassword: hashPassword,
     downloadFile: downloadFile,
     mergeDefaults: mergeDefaults,
-    loadJsonFiles: loadJsonFiles,
+    loadJsonFiles: loadRemoteData,
+    refreshRemote: refreshRemote,
     isServerConnected: isServerConnected,
     getJsonStatus: getJsonStatus,
     uploadMedia: uploadMedia,
@@ -593,6 +718,6 @@
     saveNotes: saveNotes
   };
 
-  /* Load ALL website data directly from data/*.json */
-  loadJsonFiles();
+  /* Load live site data directly from Supabase */
+  loadRemoteData();
 })(window);

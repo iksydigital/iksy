@@ -72,17 +72,22 @@
   modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
 
-  /* Auth gate (First-time setup + Username & Password login) */
+  /* Auth gate (Protected Route: verified Supabase JWT + admin_users membership + recovery) */
   var authScreen = $('#auth-screen');
   var adminShell = $('#admin-shell');
-  var setupWrap = $('#admin-setup-wrap');
+  var authChecking = $('#auth-checking');
   var loginWrap = $('#admin-login-wrap');
-  var setupForm = $('#admin-setup-form');
+  var forgotWrap = $('#admin-forgot-wrap');
+  var recoveryWrap = $('#admin-recovery-wrap');
   var loginForm = $('#admin-login-form');
-  var setupStatus = $('#a-setup-status');
+  var forgotForm = $('#forgot-form');
+  var recoveryForm = $('#recovery-form');
+  var loginBtn = $('#a-login-btn');
   var loginStatus = $('#a-login-status');
+  var forgotStatus = $('#a-forgot-status');
+  var recoveryStatus = $('#a-recovery-status');
   var sideUserLabel = $('#side-user-label');
-  var USER_RE = /^[a-zA-Z0-9._-]{3,24}$/;
+  var authSubView = 'login';
 
   document.addEventListener('click', function (e) {
     var btn = e.target.closest('.pw-toggle');
@@ -95,102 +100,161 @@
     btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
 
+  function showAuthView(which) {
+    if (authChecking) authChecking.hidden = which !== 'checking';
+    if (loginWrap) loginWrap.hidden = which !== 'login';
+    if (forgotWrap) forgotWrap.hidden = which !== 'forgot';
+    if (recoveryWrap) recoveryWrap.hidden = which !== 'recovery';
+  }
+
   function syncAuthUI() {
+    var st = S.getJsonStatus ? S.getJsonStatus() : { authChecked: true };
+    if (S.isRecoveryMode && S.isRecoveryMode()) {
+      authScreen.hidden = false;
+      adminShell.hidden = true;
+      showAuthView('recovery');
+      return;
+    }
+    if (!st.authChecked) {
+      authScreen.hidden = false;
+      adminShell.hidden = true;
+      showAuthView('checking');
+      return;
+    }
     if (S.isAdminAuthed()) {
       var sess = S.getAdminSession() || {};
       authScreen.hidden = true;
       adminShell.hidden = false;
+      authSubView = 'login';
       if (sideUserLabel) {
-        sideUserLabel.textContent = 'Signed in as @' + (sess.username || 'admin');
-        sideUserLabel.title = (sess.displayName || sess.username || 'Admin') + ' (' + (sess.role || 'Admin') + ')';
+        sideUserLabel.textContent = 'Signed in: ' + (sess.email || sess.username || 'admin');
+        sideUserLabel.title = (sess.displayName || sess.email || 'Admin') + ' (' + (sess.role || 'admin') + ')';
       }
       render();
     } else {
-      var hasAccounts = ((S.load().adminAccounts) || []).length > 0;
       authScreen.hidden = false;
       adminShell.hidden = true;
-      if (setupWrap) setupWrap.hidden = hasAccounts;
-      if (loginWrap) loginWrap.hidden = !hasAccounts;
-      if (setupStatus) { setupStatus.className = 'status'; setupStatus.textContent = ''; }
-      if (loginStatus) { loginStatus.className = 'status'; loginStatus.textContent = ''; }
+      var rootEl = $('#view-root');
+      if (rootEl) rootEl.innerHTML = '';
+      showAuthView(authSubView === 'forgot' ? 'forgot' : 'login');
     }
   }
 
-  if (setupForm) {
-    setupForm.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var name = $('#s-name').value.trim();
-      var user = $('#s-user').value.trim();
-      var pass = $('#s-pass').value;
-      var pass2 = $('#s-pass2').value;
-      if (!name) {
-        setupStatus.className = 'status bad';
-        setupStatus.textContent = 'Please enter your name.';
-        return;
-      }
-      if (!USER_RE.test(user)) {
-        setupStatus.className = 'status bad';
-        setupStatus.textContent = 'Username must be 3-24 characters (letters, numbers, dot, underscore, or hyphen).';
-        return;
-      }
-      if (pass.length < 6) {
-        setupStatus.className = 'status bad';
-        setupStatus.textContent = 'Password must be at least 6 characters long.';
-        return;
-      }
-      if (pass !== pass2) {
-        setupStatus.className = 'status bad';
-        setupStatus.textContent = 'Passwords do not match.';
-        return;
-      }
-      var d = S.load();
-      d.adminAccounts = Array.isArray(d.adminAccounts) ? d.adminAccounts : [];
-      if (d.adminAccounts.length > 0) {
-        setupStatus.className = 'status bad';
-        setupStatus.textContent = 'An admin account already exists. Please sign in instead.';
-        syncAuthUI();
-        return;
-      }
-      var salt = S.makeSalt();
-      var acc = {
-        id: S.uid('adm'),
-        displayName: name,
-        username: user,
-        role: 'Owner',
-        salt: salt,
-        hash: S.hashPassword(pass, salt),
-        createdAt: new Date().toISOString()
-      };
-      d.adminAccounts.push(acc);
-      S.save(d);
-      S.setAdminAuthed(acc);
-      setupForm.reset();
-      toast('Admin account created! Welcome, ' + name + '.');
+  var forgotBtn = $('#forgot-pw-btn');
+  if (forgotBtn) {
+    forgotBtn.addEventListener('click', function () {
+      authSubView = 'forgot';
+      if (forgotStatus) { forgotStatus.className = 'status'; forgotStatus.textContent = ''; }
+      var fe = $('#f-email'), ae = $('#a-email');
+      if (fe && ae && ae.value) fe.value = ae.value.trim();
       syncAuthUI();
+    });
+  }
+  var forgotBackBtn = $('#forgot-back-btn');
+  if (forgotBackBtn) {
+    forgotBackBtn.addEventListener('click', function () {
+      authSubView = 'login';
+      syncAuthUI();
+    });
+  }
+
+  if (forgotForm) {
+    forgotForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = ($('#f-email').value || '').trim();
+      var btn = $('#a-forgot-btn');
+      if (!email) {
+        forgotStatus.className = 'status bad';
+        forgotStatus.textContent = 'Please enter your admin email.';
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+      S.resetPasswordForEmail(email)
+        .then(function () {
+          forgotStatus.className = 'status ok';
+          forgotStatus.textContent = 'Password reset link sent! Check your email inbox (and Spam folder).';
+        })
+        .catch(function (err) {
+          forgotStatus.className = 'status bad';
+          forgotStatus.textContent = (err && err.message) || 'Could not send reset email.';
+        })
+        .finally(function () {
+          if (btn) { btn.disabled = false; btn.textContent = 'Send Reset Link →'; }
+        });
+    });
+  }
+
+  if (recoveryForm) {
+    recoveryForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var p1 = $('#r-pass').value || '';
+      var p2 = $('#r-pass2').value || '';
+      var btn = $('#a-recovery-btn');
+      if (p1.length < 6) {
+        recoveryStatus.className = 'status bad';
+        recoveryStatus.textContent = 'Password must be at least 6 characters.';
+        return;
+      }
+      if (p1 !== p2) {
+        recoveryStatus.className = 'status bad';
+        recoveryStatus.textContent = 'Passwords do not match.';
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
+      S.changeAdminPassword(p1)
+        .then(function () {
+          recoveryForm.reset();
+          if (S.clearRecoveryMode) S.clearRecoveryMode();
+          toast('Password updated! Please sign in with your new password.');
+          return S.signOutAdmin();
+        })
+        .then(function () {
+          authSubView = 'login';
+          syncAuthUI();
+        })
+        .catch(function (err) {
+          recoveryStatus.className = 'status bad';
+          recoveryStatus.textContent = (err && err.message) || 'Could not update password.';
+        })
+        .finally(function () {
+          if (btn) { btn.disabled = false; btn.textContent = 'Save New Password →'; }
+        });
     });
   }
 
   loginForm.addEventListener('submit', function (e) {
     e.preventDefault();
-    var user = $('#a-user').value.trim().toLowerCase();
-    var pass = $('#a-pass').value;
-    var accs = S.load().adminAccounts || [];
-    var acc = accs.find(function (a) { return String(a.username || '').toLowerCase() === user; });
-    if (acc && S.hashPassword(pass, acc.salt) === acc.hash) {
-      S.setAdminAuthed(acc);
-      loginForm.reset();
-      toast('Welcome back, ' + (acc.displayName || acc.username) + '.');
-      syncAuthUI();
-    } else {
+    var email = ($('#a-email').value || '').trim();
+    var pass = $('#a-pass').value || '';
+    if (!email || !pass) {
       loginStatus.className = 'status bad';
-      loginStatus.textContent = 'Invalid username or password.';
+      loginStatus.textContent = 'Please enter both your email and password.';
+      return;
     }
+    loginStatus.className = 'status';
+    loginStatus.textContent = '';
+    if (loginBtn) { loginBtn.disabled = true; loginBtn.textContent = 'Signing in…'; }
+    S.signInAdmin(email, pass)
+      .then(function (adm) {
+        loginForm.reset();
+        toast('Welcome back, ' + (adm.displayName || adm.email) + '!');
+        syncAuthUI();
+      })
+      .catch(function (err) {
+        loginStatus.className = 'status bad';
+        loginStatus.textContent = (err && err.message) || 'Invalid email or password.';
+      })
+      .finally(function () {
+        if (loginBtn) { loginBtn.disabled = false; loginBtn.textContent = 'Sign In to Admin →'; }
+      });
   });
 
   $('#admin-logout-btn').addEventListener('click', function () {
-    S.setAdminAuthed(null);
-    toast('Signed out.');
-    syncAuthUI();
+    S.signOutAdmin().then(function () {
+      authSubView = 'login';
+      toast('Signed out.');
+      syncAuthUI();
+    });
   });
 
   /* Sidebar navigation & mobile drawer */
@@ -1187,15 +1251,14 @@
 
       '<div class="panel" style="margin-top:1.35rem">' +
         '<div class="panel-head">' +
-          '<div><h3>notes.txt — Contact Us Form Data</h3><p class="row-sub">Every submission from Contact Us is appended directly into <code>notes.txt</code> in your project folder.</p></div>' +
+          '<div><h3>notes.txt — Exportable Enquiries Log</h3><p class="row-sub">Live formatted view of all Contact Us enquiries from Supabase. Copy or download as <code>notes.txt</code> anytime.</p></div>' +
           '<div style="display:flex;gap:.45rem;flex-wrap:wrap">' +
             '<button type="button" class="btn btn-sm btn-ghost" id="notes-refresh-btn">Refresh</button>' +
             '<button type="button" class="btn btn-sm btn-ghost" id="notes-copy-btn">Copy Text</button>' +
             '<button type="button" class="btn btn-sm btn-gold" id="notes-dl-btn">Download notes.txt</button>' +
-            '<button type="button" class="btn btn-sm btn-primary" id="notes-save-btn">Save to notes.txt</button>' +
           '</div>' +
         '</div>' +
-        '<textarea id="notes-txt-view" rows="12" style="font-family:Consolas,Menlo,monospace;font-size:.83rem;line-height:1.55;background:#FFFDF8;white-space:pre;overflow-x:auto" placeholder="Loading notes.txt…"></textarea>' +
+        '<textarea id="notes-txt-view" readonly rows="12" style="font-family:Consolas,Menlo,monospace;font-size:.83rem;line-height:1.55;background:#FFFDF8;white-space:pre;overflow-x:auto" placeholder="Loading enquiries from Supabase…"></textarea>' +
         '<div class="status" id="notes-status" style="margin-top:.55rem"></div>' +
       '</div>';
 
@@ -1235,9 +1298,9 @@
         if (showToast) toast('Loaded latest notes.txt ✓');
       }).catch(function () {
         notesArea.value = '';
-        notesArea.placeholder = 'Could not read notes.txt directly. Start Start-IKSY-Server.bat and open http://localhost:8080/admin.html.';
+        notesArea.placeholder = 'Could not load enquiries from Supabase. Check your internet connection and refresh.';
         notesStatus.className = 'status bad';
-        notesStatus.textContent = 'Start Start-IKSY-Server.bat to view and save notes.txt live.';
+        notesStatus.textContent = 'Could not load enquiries from Supabase.';
       });
     }
     loadNotesContent(false);
@@ -1252,19 +1315,6 @@
     $('#notes-dl-btn', root).addEventListener('click', function () {
       S.downloadFile('notes.txt', notesArea.value || '', 'text/plain;charset=utf-8');
       toast('Downloaded notes.txt!');
-    });
-    $('#notes-save-btn', root).addEventListener('click', function () {
-      if (!S.isServerConnected || !S.isServerConnected()) {
-        toast('Start Start-IKSY-Server.bat first to save changes directly to notes.txt.', 'bad');
-        return;
-      }
-      S.saveNotes(notesArea.value).then(function () {
-        notesStatus.className = 'status ok';
-        notesStatus.textContent = 'Saved directly to notes.txt.';
-      }).catch(function () {
-        notesStatus.className = 'status bad';
-        notesStatus.textContent = 'Failed to save notes.txt.';
-      });
     });
   }
 
@@ -1327,8 +1377,8 @@
 
     var offlineNotice = (S.isServerConnected && S.isServerConnected()) ? '' :
       '<div class="panel" style="border-color:#E4ACA5;background:#FBE9E7;color:#8A1F15;margin-bottom:1.15rem">' +
-        '<strong>⚠ Changes are NOT being saved to <code>data/themes.json</code> yet!</strong> ' +
-        'Double-click <strong>Start-IKSY-Server.bat</strong> in your project folder, keep it open, and open <code>http://localhost:8080/admin.html</code> so activated themes immediately update the main website.' +
+        '<strong>⚠ Not connected to Supabase yet.</strong> ' +
+        'Check your internet connection and refresh the page so theme changes sync live.' +
       '</div>';
 
     root.innerHTML =
@@ -1431,7 +1481,7 @@
         if (S.isServerConnected && S.isServerConnected()) {
           toast('Activating "' + (chosen ? chosen.name : 'Theme') + '"…');
         } else {
-          toast('Server NOT running! Double-click Start-IKSY-Server.bat and open http://localhost:8080/admin.html to update the live website.', 'bad');
+          toast('Not connected to Supabase. Check your internet connection and try again.', 'bad');
         }
         render();
       });
@@ -1855,26 +1905,11 @@
 
   function renderSettings(root, data) {
     var st = data.settings || {};
-    var accs = data.adminAccounts || [];
     var sess = S.getAdminSession() || {};
-    var accRows = accs.map(function (a) {
-      var isMe = sess.username && String(a.username || '').toLowerCase() === String(sess.username).toLowerCase();
-      var canDelete = !isMe && accs.length > 1;
-      return '<tr>' +
-        '<td><strong>@' + esc(a.username) + '</strong>' + (isMe ? ' <span class="badge badge-feat">You</span>' : '') + '</td>' +
-        '<td>' + esc(a.displayName || a.username) + '</td>' +
-        '<td><span class="badge badge-active">' + esc(a.role || 'Admin') + '</span></td>' +
-        '<td>' + esc(S.fmtDate(a.createdAt)) + '</td>' +
-        '<td>' + (canDelete
-          ? '<button type="button" class="btn btn-xs btn-danger" data-del-admin="' + esc(a.id) + '">Remove</button>'
-          : '<span class="row-sub">' + (isMe ? 'Active session' : 'Primary account') + '</span>') +
-        '</td>' +
-      '</tr>';
-    }).join('');
 
     root.innerHTML =
       '<div class="panel">' +
-        '<div class="panel-head"><h3>Agency Contact Details</h3></div>' +
+        '<div class="panel-head"><h3>Agency Contact Details</h3><span class="badge badge-published">● Synced to Supabase</span></div>' +
         '<form id="settings-form" class="form-grid">' +
           '<div class="field"><label>Phone Display</label><input name="phone" value="' + esc(st.phone || '') + '"></div>' +
           '<div class="field"><label>WhatsApp Number <small>(digits with country code)</small></label><input name="whatsapp" value="' + esc(st.whatsapp || '') + '"></div>' +
@@ -1886,66 +1921,45 @@
       '</div>' +
 
       '<div class="panel">' +
-        '<div class="panel-head"><h3>Admin Accounts &amp; Security</h3><span class="badge badge-feat">' + accs.length + ' Account' + (accs.length === 1 ? '' : 's') + '</span></div>' +
-        '<div class="table-wrap" style="margin-bottom:1.25rem">' +
-          '<table class="tbl">' +
-            '<thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Created</th><th>Action</th></tr></thead>' +
-            '<tbody>' + (accRows || '<tr><td colspan="5">No admin accounts found.</td></tr>') + '</tbody>' +
-          '</table>' +
-        '</div>' +
-        '<div class="two-col">' +
-          '<form id="change-pw-form" class="inline-add" style="display:grid;gap:.8rem" novalidate>' +
-            '<h4 style="font:600 1.2rem var(--serif);color:var(--forest)">Change My Password</h4>' +
-            '<div class="field"><label>Current Password</label><div class="pw-wrap"><input id="cp-old" type="password" name="currentPassword" autocomplete="current-password" required><button type="button" class="pw-toggle" data-pw="cp-old">Show</button></div></div>' +
-            '<div class="field"><label>New Password <small>(min 6 chars)</small></label><div class="pw-wrap"><input id="cp-new" type="password" name="newPassword" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw="cp-new">Show</button></div></div>' +
-            '<div class="field"><label>Confirm New Password</label><div class="pw-wrap"><input id="cp-new2" type="password" name="confirmPassword" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw="cp-new2">Show</button></div></div>' +
-            '<div class="status" id="cp-status" role="status" aria-live="polite"></div>' +
-            '<div><button type="submit" class="btn btn-sm btn-primary">Update Password</button></div>' +
-          '</form>' +
-          '<form id="add-admin-form" class="inline-add" style="display:grid;gap:.8rem" novalidate>' +
-            '<h4 style="font:600 1.2rem var(--serif);color:var(--forest)">Add Team Admin</h4>' +
-            '<div class="field"><label>Full Name</label><input name="displayName" placeholder="e.g. Sapna" required></div>' +
-            '<div class="field"><label>Username <small>(3-24 chars)</small></label><input name="username" placeholder="e.g. sapna_iksy" required></div>' +
-            '<div class="field"><label>Role</label><select name="role"><option value="Admin">Admin</option><option value="Editor">Editor</option><option value="Owner">Owner</option></select></div>' +
-            '<div class="field"><label>Password <small>(min 6 chars)</small></label><div class="pw-wrap"><input id="na-pass" type="password" name="password" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw="na-pass">Show</button></div></div>' +
-            '<div class="status" id="na-status" role="status" aria-live="polite"></div>' +
-            '<div><button type="submit" class="btn btn-sm btn-gold">Create Admin Account</button></div>' +
-          '</form>' +
-        '</div>' +
+        '<div class="panel-head"><h3>Admin Account &amp; Security (Supabase Auth)</h3><span class="badge badge-active">' + esc(sess.role || 'admin') + '</span></div>' +
+        '<p class="row-sub" style="margin-bottom:1rem">Signed in as <strong>' + esc(sess.email || '—') + '</strong> (' + esc(sess.displayName || 'Admin') + '). To add another team admin, create the user in <strong>Supabase Dashboard → Authentication → Users</strong> and add their <code>user_id</code> to <code>public.admin_users</code>.</p>' +
+        '<form id="change-pw-form" class="inline-add" style="display:grid;gap:.8rem;max-width:440px" novalidate>' +
+          '<h4 style="font:600 1.2rem var(--serif);color:var(--forest)">Change My Password</h4>' +
+          '<div class="field"><label>New Password <small>(min 6 chars)</small></label><div class="pw-wrap"><input id="cp-new" type="password" name="newPassword" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw="cp-new">Show</button></div></div>' +
+          '<div class="field"><label>Confirm New Password</label><div class="pw-wrap"><input id="cp-new2" type="password" name="confirmPassword" autocomplete="new-password" required><button type="button" class="pw-toggle" data-pw="cp-new2">Show</button></div></div>' +
+          '<div class="status" id="cp-status" role="status" aria-live="polite"></div>' +
+          '<div><button type="submit" class="btn btn-sm btn-primary">Update Password</button></div>' +
+        '</form>' +
       '</div>' +
 
       '<div class="panel">' +
-        '<div class="panel-head"><h3>JSON File Storage (All Website Data)</h3>' +
+        '<div class="panel-head"><h3>Cloud Backup &amp; JSON Export</h3>' +
           '<span class="badge ' + (S.isServerConnected && S.isServerConnected() ? 'badge-published' : 'badge-draft') + '">' +
-            (S.isServerConnected && S.isServerConnected() ? '● Auto-Saving to data/*.json' : 'Read-Only / Offline') +
+            (S.isServerConnected && S.isServerConnected() ? '● Live Supabase Sync' : 'Offline') +
           '</span>' +
         '</div>' +
-        '<p class="row-sub" style="margin-bottom:1rem"><strong>Zero data is picked from or saved to localStorage.</strong> Every edit in this Admin Panel saves directly into its JSON file in <code>data/</code> when running <strong>Start-IKSY-Server.bat</strong>.</p>' +
+        '<p class="row-sub" style="margin-bottom:1rem">All content is saved securely in your <strong>Supabase Postgres database</strong> and <strong><code>iksy-media</code> Storage bucket</strong>. Use the buttons below anytime to download offline backups.</p>' +
         '<div class="sync-cards">' +
           [
-            ['themes', 'themes.json', 'Active theme, schedule, colors, gradients & media paths.'],
+            ['themes', 'themes.json', 'Active theme, schedule, colors, gradients & media URLs.'],
             ['services', 'services.json', 'All services, images, checklists & CTA labels.'],
             ['projects', 'projects.json', 'Our Work portfolio cards, tags & links.'],
             ['testimonials', 'testimonials.json', 'Client reviews, ratings & featured flags.'],
             ['blogs', 'blogs.json', 'All blog posts, categories & article content.'],
             ['enquiries', 'enquiries.json', 'Contact Us submissions, statuses & notes.'],
-            ['settings', 'settings.json', 'Phone, WhatsApp, email, Instagram & address.'],
-            ['admins', 'admins.json', 'Admin usernames & salted password hashes.']
+            ['settings', 'settings.json', 'Phone, WhatsApp, email, Instagram & address.']
           ].map(function (item) {
             return '<div class="sync-box"><strong>' + item[1] + '</strong><p>' + item[2] + '</p>' +
-              '<button type="button" class="btn btn-sm btn-primary" data-dl-json="' + item[0] + '">Download ' + item[1] + '</button>' +
-              '<input type="file" data-imp-json="' + item[0] + '" accept=".json" style="min-height:auto;padding:.35rem;background:var(--ivory)"></div>';
+              '<button type="button" class="btn btn-sm btn-primary" data-dl-json="' + item[0] + '">Download ' + item[1] + '</button></div>';
           }).join('') +
         '</div>' +
       '</div>' +
 
       '<div class="panel">' +
-        '<div class="panel-head"><h3>Data Backup, Static Publish &amp; Sync</h3></div>' +
+        '<div class="panel-head"><h3>Full Backup &amp; Static Snapshot</h3></div>' +
         '<div class="sync-cards">' +
-          '<div class="sync-box"><strong>Download Static Publish File</strong><p>Export all services, portfolio, testimonials, blogs, themes, enquiries, settings, and hashed admin accounts as <code>store-data.js</code>. Drop it into <code>assets/store-data.js</code> to make changes live.</p><button type="button" class="btn btn-sm btn-primary" id="sync-export-js">Download store-data.js</button></div>' +
-          '<div class="sync-box"><strong>Backup JSON</strong><p>Save a complete JSON snapshot of your Admin Panel data to your computer.</p><button type="button" class="btn btn-sm btn-gold" id="sync-export-json">Export JSON Backup</button></div>' +
-          '<div class="sync-box"><strong>Restore JSON Backup</strong><p>Import a previously saved JSON file to restore services, portfolio, testimonials, blogs, themes, and enquiries.</p><input type="file" id="sync-import-file" accept=".json" style="min-height:auto;padding:.35rem;background:var(--ivory)"></div>' +
-          '<div class="sync-box"><strong>Reset Sample Data</strong><p>Revert browser storage back to the default starter data from <code>assets/store-data.js</code>.</p><button type="button" class="btn btn-sm btn-danger" id="sync-reset">Reset to Defaults</button></div>' +
+          '<div class="sync-box"><strong>Full JSON Backup</strong><p>Save a complete JSON snapshot of your Supabase site data to your computer.</p><button type="button" class="btn btn-sm btn-gold" id="sync-export-json">Export JSON Backup</button></div>' +
+          '<div class="sync-box"><strong>Download Static Seed File</strong><p>Export current content as <code>store-data.js</code>.</p><button type="button" class="btn btn-sm btn-primary" id="sync-export-js">Download store-data.js</button></div>' +
         '</div>' +
       '</div>';
 
@@ -1969,49 +1983,14 @@
         city: f.get('city').trim()
       });
       S.save(d);
-      toast('Settings saved & synced to live website!');
-    });
-
-    $$('[data-del-admin]', root).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.dataset.delAdmin;
-        var d = S.load();
-        var list = d.adminAccounts || [];
-        var target = list.find(function (a) { return a.id === id; });
-        if (!target) return;
-        if (list.length <= 1) { toast('At least one admin account must remain.', 'bad'); return; }
-        if (sess.username && String(target.username || '').toLowerCase() === String(sess.username).toLowerCase()) {
-          toast('You cannot remove the account you are signed in with.', 'bad');
-          return;
-        }
-        if (!confirm('Remove admin account @' + target.username + '?')) return;
-        d.adminAccounts = list.filter(function (a) { return a.id !== id; });
-        S.save(d);
-        toast('Removed @' + target.username + '.');
-        render();
-      });
     });
 
     $('#change-pw-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var f = new FormData(this);
       var status = $('#cp-status');
-      var cur = String(f.get('currentPassword') || '');
       var np = String(f.get('newPassword') || '');
       var np2 = String(f.get('confirmPassword') || '');
-      var d = S.load();
-      var list = d.adminAccounts || [];
-      var idx = list.findIndex(function (a) { return String(a.username || '').toLowerCase() === String(sess.username || '').toLowerCase(); });
-      if (idx === -1) {
-        status.className = 'status bad';
-        status.textContent = 'Current account not found.';
-        return;
-      }
-      if (S.hashPassword(cur, list[idx].salt) !== list[idx].hash) {
-        status.className = 'status bad';
-        status.textContent = 'Current password is incorrect.';
-        return;
-      }
       if (np.length < 6) {
         status.className = 'status bad';
         status.textContent = 'New password must be at least 6 characters.';
@@ -2022,60 +2001,16 @@
         status.textContent = 'New passwords do not match.';
         return;
       }
-      var newSalt = S.makeSalt();
-      list[idx] = Object.assign({}, list[idx], { salt: newSalt, hash: S.hashPassword(np, newSalt) });
-      d.adminAccounts = list;
-      S.save(d);
-      this.reset();
-      status.className = 'status ok';
-      status.textContent = 'Password updated successfully.';
-      toast('Password updated!');
-    });
-
-    $('#add-admin-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var f = new FormData(this);
-      var status = $('#na-status');
-      var name = String(f.get('displayName') || '').trim();
-      var user = String(f.get('username') || '').trim();
-      var role = String(f.get('role') || 'Admin');
-      var pass = String(f.get('password') || '');
-      if (!name) {
+      var formEl = this;
+      S.changeAdminPassword(np).then(function () {
+        formEl.reset();
+        status.className = 'status ok';
+        status.textContent = 'Password updated in Supabase Auth.';
+        toast('Password updated!');
+      }).catch(function (err) {
         status.className = 'status bad';
-        status.textContent = 'Please enter a name.';
-        return;
-      }
-      if (!USER_RE.test(user)) {
-        status.className = 'status bad';
-        status.textContent = 'Username must be 3-24 chars (letters, numbers, ., _, -).';
-        return;
-      }
-      if (pass.length < 6) {
-        status.className = 'status bad';
-        status.textContent = 'Password must be at least 6 characters.';
-        return;
-      }
-      var d = S.load();
-      d.adminAccounts = Array.isArray(d.adminAccounts) ? d.adminAccounts : [];
-      var exists = d.adminAccounts.some(function (a) { return String(a.username || '').toLowerCase() === user.toLowerCase(); });
-      if (exists) {
-        status.className = 'status bad';
-        status.textContent = 'That username is already taken.';
-        return;
-      }
-      var salt = S.makeSalt();
-      d.adminAccounts.push({
-        id: S.uid('adm'),
-        displayName: name,
-        username: user,
-        role: role,
-        salt: salt,
-        hash: S.hashPassword(pass, salt),
-        createdAt: new Date().toISOString()
+        status.textContent = (err && err.message) || 'Failed to update password.';
       });
-      S.save(d);
-      toast('Created admin account @' + user + '!');
-      render();
     });
 
     $('#sync-export-js').addEventListener('click', exportStoreDataJs);
@@ -2086,72 +2021,13 @@
         toast('Downloaded ' + k + '.json!');
       });
     });
-    $$('[data-imp-json]', root).forEach(function (inp) {
-      inp.addEventListener('change', function () {
-        var kind = inp.dataset.impJson;
-        var file = this.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function () {
-          try {
-            var parsed = JSON.parse(reader.result);
-            var d = S.load();
-            if (kind === 'themes') {
-              if (parsed && Array.isArray(parsed.themes)) {
-                d.themes = parsed.themes;
-                if (typeof parsed.activeThemeId === 'string') d.activeThemeId = parsed.activeThemeId;
-                if (typeof parsed.autoThemeByDate === 'boolean') d.autoThemeByDate = parsed.autoThemeByDate;
-              } else if (Array.isArray(parsed)) d.themes = parsed;
-              else throw new Error('Invalid themes.json');
-            } else if (kind === 'settings') {
-              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid settings.json');
-              d.settings = parsed;
-            } else if (kind === 'admins') {
-              if (!Array.isArray(parsed)) throw new Error('Invalid admins.json');
-              d.adminAccounts = parsed;
-            } else {
-              if (!Array.isArray(parsed)) throw new Error('Invalid ' + kind + '.json');
-              d[kind] = parsed;
-            }
-            S.save(d);
-            toast('Loaded ' + kind + '.json!' + (S.isServerConnected() ? ' Saved to disk.' : ' Start server or download to persist.'));
-            render();
-          } catch (err) {
-            toast('Invalid ' + kind + '.json file.', 'bad');
-          }
-        };
-        reader.readAsText(file);
-      });
-    });
     $('#sync-export-json').addEventListener('click', function () {
       S.downloadFile('iksy-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(S.load(), null, 2));
       toast('JSON backup downloaded!');
     });
-    $('#sync-import-file').addEventListener('change', function () {
-      var file = this.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        try {
-          var parsed = JSON.parse(reader.result);
-          S.save(S.mergeDefaults(parsed));
-          toast('Backup restored successfully!');
-          render();
-        } catch (err) {
-          toast('Invalid JSON backup file.', 'bad');
-        }
-      };
-      reader.readAsText(file);
-    });
-    $('#sync-reset').addEventListener('click', function () {
-      if (!confirm('Reset all local browser data back to the default starter data?')) return;
-      S.reset();
-      toast('Reset to default data.');
-      render();
-    });
   }
 
-  /* Update topbar pill & refresh once data/*.json finishes loading */
+  /* Update topbar pill & refresh once Supabase finishes loading */
   function updateJsonPill() {
     var pill = $('.sync-pill');
     var st = S.getJsonStatus ? S.getJsonStatus() : { connected: false, mode: 'offline' };
@@ -2161,18 +2037,18 @@
     if (globalBar) globalBar.hidden = st.connected || st.mode === 'checking';
     if (!pill) return;
     if (st.connected) {
-      pill.textContent = '● Live JSON Files (data/*.json)';
+      pill.textContent = '● Live · Supabase Connected';
       pill.style.background = '#E1F1E6';
       pill.style.color = '#185B31';
       pill.style.borderColor = '#9EC9AC';
-      pill.title = 'Themes, blogs, enquiries, services, work, testimonials, settings & admins save directly into data/*.json';
-    } else if (st.mode === 'static') {
-      pill.textContent = '● JSON Read-Only (Run Start-IKSY-Server.bat)';
+      pill.title = 'All edits save directly to Supabase Postgres & Storage and sync live to your website';
+    } else if (st.mode === 'checking') {
+      pill.textContent = '● Connecting to Supabase…';
       pill.style.background = '#F6EBD4';
       pill.style.color = '#8A5A17';
       pill.style.borderColor = '#E2C58A';
     } else {
-      pill.textContent = '● Not Connected (Run Start-IKSY-Server.bat)';
+      pill.textContent = '● Supabase Offline';
       pill.style.background = '#FBE7E4';
       pill.style.color = '#9E281C';
       pill.style.borderColor = '#E4ACA5';
@@ -2182,11 +2058,17 @@
     updateJsonPill();
     syncAuthUI();
   });
+  addEventListener('iksy:auth-changed', function () {
+    syncAuthUI();
+  });
+  addEventListener('iksy:password-recovery', function () {
+    syncAuthUI();
+  });
   addEventListener('iksy:json-saved', function (e) {
-    if (e.detail) toast('Saved directly to ' + e.detail + ' ✓');
+    if (e.detail) toast('Saved to ' + e.detail + ' ✓');
   });
   addEventListener('iksy:json-error', function (e) {
-    toast('Could not write ' + (e.detail || 'JSON file') + '. Is Start-IKSY-Server.bat running?', 'bad');
+    toast((e.detail || 'Could not save to Supabase.'), 'bad');
   });
 
   updateJsonPill();
